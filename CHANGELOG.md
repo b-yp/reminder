@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2](https://github.com/b-yp/reminder/compare/v0.5.1...v0.5.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* migrate main widget to desktop::window() for nsh 0.7.0 ([3c45ede](https://github.com/b-yp/reminder/commit/3c45edee868d9be2a5a0810e180d0f54ec16baa3))
+* migrate main widget to desktop::window() for nsh 0.7.0 ([96c7d23](https://github.com/b-yp/reminder/commit/96c7d2358a9ac4e8545146ddf2849916c0de93eb))
+
 ## [0.5.1](https://github.com/b-yp/reminder/compare/v0.5.0...v0.5.1) (2026-11-30)
 
 

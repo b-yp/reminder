@@ -1,7 +1,7 @@
 {
   "name": "reminder",
   "id": "cc.baiyapeng.reminder",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "build": 1,
   "icon": "assets/logo.png",
   "rust": ".",
