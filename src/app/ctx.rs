@@ -133,7 +133,7 @@ impl AppCtx {
         let win_placement = self
             .window_ref()
             .state()
-            .map(|state| state.placement)
+            .map(|state| crate::window::normal_placement(state.placement))
             .or_else(|| self.last_saved_placement.get());
         persist_current(
             &self.items.get(),

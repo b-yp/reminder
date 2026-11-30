@@ -3,7 +3,7 @@
 //! 这一层只和 `nsh_core::desktop` 与平台 crate 打交道，不认识任何提醒业务；
 //! 视图层（`views`）不该导入这里的任何平台类型。
 
-use nsh_core::desktop::{WindowAttributes, WindowFrameStyle, WindowLevel};
+use nsh_core::desktop::{WindowAttributes, WindowFrameStyle, WindowLevel, WindowPlacement};
 use nsh_core::element::desktop;
 use nsh_core::prelude::*;
 
@@ -21,6 +21,11 @@ pub(crate) const MIN_OPACITY: f32 = 0.20;
 /// 把任意输入收敛到可用的不透明度区间
 pub(crate) fn clamp_opacity(opacity: f32) -> f32 {
     opacity.clamp(MIN_OPACITY, 1.0)
+}
+
+/// 将窗口摆放规范化为普通模式，避免悬浮窗保存或恢复出最大化/全屏状态
+pub(crate) fn normal_placement(placement: WindowPlacement) -> WindowPlacement {
+    WindowPlacement::default().with_bounds(placement.bounds)
 }
 
 /// 设置窗口整体不透明度：Windows 用分层窗口 alpha，macOS 用 `NSWindow.alphaValue`。

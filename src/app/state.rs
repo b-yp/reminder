@@ -149,8 +149,9 @@ fn install_tick(app: AppCtx) {
         // 1. 窗口摆放变动检测与自动持久化（拖拽释放后 1 秒内保存）
         let mut pos_changed = false;
         if let Some(state) = app.window_ref().state() {
-            if app.last_saved_placement.get() != Some(state.placement) {
-                app.last_saved_placement.set(Some(state.placement));
+            let placement = crate::window::normal_placement(state.placement);
+            if app.last_saved_placement.get() != Some(placement) {
+                app.last_saved_placement.set(Some(placement));
                 pos_changed = true;
             }
         }

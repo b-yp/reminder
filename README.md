@@ -65,9 +65,20 @@ nsh package --target macos    # 或 windows / linux
 
 每个 release 都带一份 `latest.json`（自动更新用的清单）和 `SHA256SUMS.txt`（校验下载是否完整）。
 
-> 目前没有购买代码签名证书：macOS 首次打开会被 Gatekeeper 拦下，执行
-> `xattr -dr com.apple.quarantine /Applications/reminder.app` 后即可运行；
-> Windows 会被 SmartScreen 提示「未知发布者」，点「更多信息 → 仍要运行」。
+目前没有购买代码签名证书：Windows 首次运行会被 SmartScreen 提示「未知发布者」，点「更多信息 → 仍要运行」即可；macOS 首次打开会被 Gatekeeper 拦下，弹出如下提示：
+
+<div align="center">
+  <img src="docs/screenshots/macos-gatekeeper.jpg" width="320" alt="macOS Gatekeeper 提示：未打开 reminder" />
+</div>
+
+任选以下一种方式放行即可（请先点击弹窗的 **完成**，不要移到废纸篓）：
+
+1. **系统设置放行（图形界面）**：打开 **系统设置 → 隐私与安全性**，滑到底部「安全性」区域，找到已阻止 `reminder` 的提示，点击 **仍要打开** 并输入密码确认。
+2. **终端清除隔离属性**：将 `reminder.app` 拖入 `/Applications` 后执行：
+
+```sh
+xattr -cr /Applications/reminder.app
+```
 
 ### 更新
 
