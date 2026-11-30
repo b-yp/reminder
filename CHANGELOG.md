@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.3](https://github.com/b-yp/reminder/compare/v0.5.2...v0.5.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* normalize window placement to prevent maximized floating window ([7428281](https://github.com/b-yp/reminder/commit/74282810f54272894ac8f62f458ccce064389265))
+* normalize window placement to prevent maximized floating window ([7a00640](https://github.com/b-yp/reminder/commit/7a006409259122d36b0cac8c62932475a96d8344))
+
 ## [0.5.2](https://github.com/b-yp/reminder/compare/v0.5.1...v0.5.2) (2026-11-30)
 
 
