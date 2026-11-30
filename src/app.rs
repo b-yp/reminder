@@ -56,9 +56,9 @@ pub fn App() -> impl IntoElement {
             // 3. 恢复上次摆放与尺寸：窗口摆放交给 NSH 的 placement（逻辑点），显示器拔插后自动贴回可见区域
             match initial_state.window_placement {
                 Some(saved) => {
-                    // 尺寸以当前形态（卡片/胶囊）为准，位置沿用上次摆放
+                    // 尺寸以当前形态（卡片/胶囊）为准，位置沿用上次摆放；始终以 Normal 模式恢复，避免异常 maximized 状态铺满屏幕
                     let bounds = Bounds::new(saved.bounds.origin, window_size);
-                    win.set_placement(saved.with_bounds(bounds));
+                    win.set_placement(window::normal_placement(saved.with_bounds(bounds)));
                 }
                 None => win.set_bounds(WindowFrame {
                     width: Some(window_size.width),
