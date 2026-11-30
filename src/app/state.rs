@@ -30,7 +30,7 @@ pub fn install(app: AppCtx) {
 /// 第一项跟随窗口可见性在「显示窗口 / 隐藏窗口」之间切换；退出项只写「退出」。
 fn install_tray(app: AppCtx) {
     let window_visible = computed(move || {
-        desktop::main_window()
+        app.window_ref()
             .state()
             .is_some_and(|state| state.visible)
     });
@@ -43,12 +43,13 @@ fn install_tray(app: AppCtx) {
                 .menu([
                     desktop::MenuItem::new(crate::window::tray_window_label(visible)).on_select(
                         move || {
+                            let win = app.window_ref();
                             if visible {
                                 app.save();
-                                crate::window::hide_to_tray();
+                                crate::window::hide_to_tray(&win);
                             } else {
-                                desktop::main_window().show();
-                                desktop::main_window().focus();
+                                win.show();
+                                win.focus();
                             }
                         },
                     ),
@@ -58,9 +59,10 @@ fn install_tray(app: AppCtx) {
                         desktop::quit();
                     }),
                 ])
-                .on_click(|_| {
-                    desktop::main_window().show();
-                    desktop::main_window().focus();
+                .on_click(move |_| {
+                    let win = app.window_ref();
+                    win.show();
+                    win.focus();
                 }),
         ));
     });
@@ -69,9 +71,9 @@ fn install_tray(app: AppCtx) {
 /// 顶栏叉号、Alt+F4、任务栏关闭等请求先到这里：保存后收进托盘，提醒计时继续。
 /// 系统注销 / 关机由平台结束进程；窗口关闭本身永远不退出应用。
 fn install_close_handler(app: AppCtx) {
-    desktop::main_window().on_close_press(move |_reason| {
+    app.window_ref().on_close_press(move |_reason| {
         app.save();
-        crate::window::hide_to_tray();
+        crate::window::hide_to_tray(&app.window_ref());
     });
 }
 
@@ -124,7 +126,14 @@ fn install_hotkey_effect(app: AppCtx) {
             return;
         }
         app.hotkey_status.set(HotkeyStatus::Pending);
-        hotkey::register(combo, generation, hotkey_generation, app.hotkey_status, 3);
+        hotkey::register(
+            combo,
+            generation,
+            hotkey_generation,
+            app.hotkey_status,
+            3,
+            app.window_ref(),
+        );
     });
 }
 
@@ -139,7 +148,7 @@ fn install_tick(app: AppCtx) {
 
         // 1. 窗口摆放变动检测与自动持久化（拖拽释放后 1 秒内保存）
         let mut pos_changed = false;
-        if let Some(state) = desktop::main_window().state() {
+        if let Some(state) = app.window_ref().state() {
             if app.last_saved_placement.get() != Some(state.placement) {
                 app.last_saved_placement.set(Some(state.placement));
                 pos_changed = true;
@@ -160,7 +169,7 @@ fn install_tick(app: AppCtx) {
                 }
             });
             for item in newly_expired {
-                trigger_reminder_alarm(&alarm_label(&item));
+                trigger_reminder_alarm(&alarm_label(&item), &app.window_ref());
             }
         }
 

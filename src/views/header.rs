@@ -183,7 +183,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             || false,
                             move || {
                                 on_save();
-                                hide_to_tray();
+                                hide_to_tray(&app.window_ref());
                             },
                             icons::icon_svg(icons::ICON_X, 11.0, move || theme().muted_foreground),
                         ))

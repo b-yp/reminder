@@ -141,7 +141,7 @@ pub(crate) fn setup_floating_window(initial_opacity: f32) {
                     let mut class = [0u16; 256];
                     let clen = GetClassNameW(hwnd, &mut class);
                     let class_name = String::from_utf16_lossy(&class[..clen as usize]);
-                    if class_name == "NshWindow" {
+                    if class_name == "NshWindow" && IsWindowVisible(hwnd).as_bool() {
                         *(lparam.0 as *mut HWND) = hwnd;
                         return BOOL(0);
                     }
@@ -255,8 +255,8 @@ pub(crate) fn floating_window_attributes() -> WindowAttributes {
 
 /// 顶栏叉号、Alt+F4、任务栏关闭等请求都只收进托盘，绝不结束进程。
 /// 真正退出只放在托盘菜单里；系统关机 / 注销由平台结束进程，不需要窗口先关。
-pub(crate) fn hide_to_tray() {
-    desktop::main_window().hide();
+pub(crate) fn hide_to_tray(window: &desktop::WindowRef) {
+    window.hide();
 }
 
 /// 托盘菜单里的退出项：只写「退出」；退出后进程结束，提醒自然停止。
