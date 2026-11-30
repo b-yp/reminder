@@ -123,18 +123,25 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                         .items_center()
                         .justify_center()
                         .text_color(move || theme().foreground)
-                        .child(
-                            svg(move || {
+                        .child({
+                            let ring_step = computed(move || {
                                 let it = item_sig.get();
-                                let is_exp = it.is_expired();
+                                if it.is_expired() {
+                                    icons::RING_PROGRESS_STEPS
+                                } else {
+                                    icons::quantize_ring_step(it.progress_ratio())
+                                }
+                            });
+                            svg(move || {
+                                let step = ring_step.get();
                                 let color = icons::get_item_color(&icon_key);
-                                let ratio = if is_exp { 1.0 } else { it.progress_ratio() };
+                                let ratio = step as f32 / icons::RING_PROGRESS_STEPS as f32;
                                 let markup = icons::ring_progress_svg(&icon_key, ratio, color);
                                 nsh_core::element::ImageSrc::svg_markup(&markup)
                             })
                             .w(px(36.0))
-                            .h(px(36.0)),
-                        ),
+                            .h(px(36.0))
+                        }),
                 )
                 // 标题（第一行独享完整宽度）与周期/今日统计（第二行，点击周期可快速切换常见时长）
                 .child(
