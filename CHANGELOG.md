@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/b-yp/reminder/compare/v0.5.0...v0.5.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* stop idle toast timer and quantize progress ring SVGs ([d5f6b58](https://github.com/b-yp/reminder/commit/d5f6b58e44da79f4c64f571da8658ae543925948))
+
 ## [0.5.0](https://github.com/b-yp/reminder/compare/v0.4.0...v0.5.0) (2026-11-25)
 
 
