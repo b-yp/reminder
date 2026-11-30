@@ -10,7 +10,7 @@ mod state;
 pub use ctx::{AppCtx, PendingDelete, toast_motion};
 
 use nsh_base::theme;
-use nsh_core::desktop::WindowFrame;
+use nsh_core::desktop::{WindowFrame, WindowKind};
 use nsh_core::element::desktop;
 use nsh_core::prelude::*;
 
@@ -33,51 +33,64 @@ pub fn App() -> impl IntoElement {
     } else {
         (WINDOW_WIDTH, WINDOW_HEIGHT)
     };
+    let window_size = size(px(init_w), px(init_h));
 
     // 1. 挂件专用配置：在 Windows 与 macOS 上完成平台特定的窗口底层配置
     window::setup_floating_window(initial_state.opacity);
 
-    // 2. 窗口原生桌面属性：置顶悬浮 (Floating)
-    desktop::main_window().set(window::floating_window_attributes());
+    let initial_state = stored(Some(initial_state));
 
-    // 3. 恢复上次摆放与尺寸：窗口摆放交给 NSH 的 placement（逻辑点），显示器拔插后自动贴回可见区域
-    let window_size = size(px(init_w), px(init_h));
-    match initial_state.window_placement {
-        Some(saved) => {
-            // 尺寸以当前形态（卡片/胶囊）为准，位置沿用上次摆放
-            let bounds = Bounds::new(saved.bounds.origin, window_size);
-            desktop::main_window().set_placement(saved.with_bounds(bounds));
-        }
-        None => desktop::main_window().set_bounds(WindowFrame {
-            width: Some(window_size.width),
-            height: Some(window_size.height),
-            ..Default::default()
-        }),
-    }
+    // 2. NSH 0.7+ window model v2：宿主根不可见，挂件通过 `desktop::window()` 声明自己的原生窗口
+    desktop::window()
+        .id("main")
+        .kind(WindowKind::Normal)
+        .attributes(window::floating_window_attributes())
+        .default_size(window_size)
+        .open(true)
+        .content(move || {
+            let initial_state = initial_state
+                .with(Option::take)
+                .unwrap_or_else(load_state);
+            let win = desktop::current_window();
 
-    // 4. 响应式状态管理（由持久化数据初始化，之后所有视图共享同一个上下文）
-    let app = AppCtx::new(initial_state);
+            // 3. 恢复上次摆放与尺寸：窗口摆放交给 NSH 的 placement（逻辑点），显示器拔插后自动贴回可见区域
+            match initial_state.window_placement {
+                Some(saved) => {
+                    // 尺寸以当前形态（卡片/胶囊）为准，位置沿用上次摆放
+                    let bounds = Bounds::new(saved.bounds.origin, window_size);
+                    win.set_placement(saved.with_bounds(bounds));
+                }
+                None => win.set_bounds(WindowFrame {
+                    width: Some(window_size.width),
+                    height: Some(window_size.height),
+                    ..Default::default()
+                }),
+            }
 
-    // 5. 应用级副作用：托盘、关闭拦截、主题 / 不透明度联动、热键、每秒心跳
-    state::install(app);
+            // 4. 响应式状态管理（由持久化数据初始化，之后所有视图共享同一个上下文）
+            let app = AppCtx::new(initial_state);
 
-    // 根视图容器：基于 NSH 官方 theme().card 与 theme().border，原生自适应明暗，支持随意拖拽
-    // Windows 下由 Win11 DWM 硬件级圆角与边框 (DWMWCP_ROUND) 托管裁剪与边框阴影，
-    // 若在根视图重复叠加 rounded 与 border 会因曲率不一致产生四角双层重影，故仅在非 Windows (如 macOS) 应用视图层圆角边框。
-    let root = view()
-        .window_drag(true) // 按住卡片空白处即可随意拖动窗口
-        .w_full()
-        .h_full()
-        .bg(move || theme().card);
+            // 5. 应用级副作用：托盘、关闭拦截、主题 / 不透明度联动、热键、每秒心跳
+            state::install(app);
 
-    #[cfg(not(target_os = "windows"))]
-    let root = root
-        .border_1()
-        .border_color(move || theme().border)
-        .rounded(px(crate::ui::tokens::radius::MAX));
+            // 根视图容器：基于 NSH 官方 theme().card 与 theme().border，原生自适应明暗，支持随意拖拽
+            // Windows 下由 Win11 DWM 硬件级圆角与边框 (DWMWCP_ROUND) 托管裁剪与边框阴影，
+            // 若在根视图重复叠加 rounded 与 border 会因曲率不一致产生四角双层重影，故仅在非 Windows (如 macOS) 应用视图层圆角边框。
+            let root = view()
+                .window_drag(true) // 按住卡片空白处即可随意拖动窗口
+                .w_full()
+                .h_full()
+                .bg(move || theme().card);
 
-    root.child(
-        when(move || app.is_mini.get(), move || views::mini::render(app))
-            .otherwise(move || views::card::render(app)),
-    )
+            #[cfg(not(target_os = "windows"))]
+            let root = root
+                .border_1()
+                .border_color(move || theme().border)
+                .rounded(px(crate::ui::tokens::radius::MAX));
+
+            root.child(
+                when(move || app.is_mini.get(), move || views::mini::render(app))
+                    .otherwise(move || views::card::render(app)),
+            )
+        })
 }

@@ -10,9 +10,9 @@ use nsh_platform_windows as platform;
 use crate::model::ReminderItem;
 
 /// 触发倒计时到期提醒（声音、系统原生通知、窗口置顶唤起）
-pub fn trigger_reminder_alarm(item_name: &str) {
+pub fn trigger_reminder_alarm(item_name: &str, window: &desktop::WindowRef) {
     // 1. 窗口唤起置顶：确保用户即使在打游戏或全屏工作也能看到悬浮挂件
-    desktop::main_window().focus();
+    window.focus();
 
     // 2. 播放系统提醒音
     #[cfg(target_os = "windows")]

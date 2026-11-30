@@ -71,6 +71,8 @@ pub struct AppCtx {
     pub update: Signal<updater::Status>,
     /// 当前版本：以打包进应用的那份配置为准（开发运行退回 crate 版本）
     pub update_version: Signal<String>,
+    /// 当前挂件窗口句柄（NSH 0.7+ window model v2 中为 `desktop::window()` 的 `WindowRef`）
+    pub window: Stored<desktop::WindowRef>,
 }
 
 impl AppCtx {
@@ -106,7 +108,13 @@ impl AppCtx {
             toast_tick: signal(0u64),
             update: signal(update),
             update_version: signal(update_version),
+            window: stored(desktop::current_window()),
         }
+    }
+
+    /// 取得挂件窗口引用（`Copy` 上下文里通过 `Stored` 持有）。
+    pub fn window_ref(&self) -> desktop::WindowRef {
+        self.window.with(|w| w.clone())
     }
 
     /// 统一持久化：把当前状态快照落盘（含窗口摆放）。
@@ -122,7 +130,8 @@ impl AppCtx {
 
     #[cfg(not(test))]
     fn persist(&self) {
-        let win_placement = desktop::main_window()
+        let win_placement = self
+            .window_ref()
             .state()
             .map(|state| state.placement)
             .or_else(|| self.last_saved_placement.get());
@@ -264,7 +273,7 @@ impl AppCtx {
         self.is_mini.set(true);
         self.show_add.set(false);
         self.show_settings.set(false);
-        desktop::main_window().set_bounds(WindowFrame {
+        self.window_ref().set_bounds(WindowFrame {
             width: Some(px(MINI_WIDTH)),
             height: Some(px(MINI_HEIGHT)),
             ..Default::default()
@@ -275,7 +284,7 @@ impl AppCtx {
     /// 从胶囊展开为完整卡片。
     pub fn enter_full(&self) {
         self.is_mini.set(false);
-        desktop::main_window().set_bounds(WindowFrame {
+        self.window_ref().set_bounds(WindowFrame {
             width: Some(px(WINDOW_WIDTH)),
             height: Some(px(WINDOW_HEIGHT)),
             ..Default::default()

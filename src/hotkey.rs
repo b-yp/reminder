@@ -155,8 +155,7 @@ pub fn toggle_action(visible: bool) -> WindowToggle {
 }
 
 /// 热键回调：可见就收起，隐藏就呼出并聚焦。挂件被隐藏后仍可从托盘图标找回。
-pub fn toggle_floating_window() {
-    let window = desktop::main_window();
+pub fn toggle_floating_window(window: &desktop::WindowRef) {
     let visible = window.state().is_some_and(|state| state.visible);
     match toggle_action(visible) {
         WindowToggle::Hide => window.hide(),
@@ -178,11 +177,15 @@ pub fn register(
     generations: Stored<u64>,
     status: Signal<HotkeyStatus>,
     attempts_left: u8,
+    window: desktop::WindowRef,
 ) {
     spawn(async move {
         let mut attempts_left = attempts_left.max(1);
         loop {
-            let answer = desktop::register_global_shortcut(&combo, toggle_floating_window);
+            let win = window.clone();
+            let answer = desktop::register_global_shortcut(&combo, move || {
+                toggle_floating_window(&win);
+            });
             let registered = answer.await;
             if generations.get() != generation {
                 return;
