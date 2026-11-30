@@ -27,23 +27,33 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         ..
     } = app;
 
-    // 启动 50ms 心跳推进 ToastManager 生命周期（卡片展开时自动暂停倒计时）
-    set_interval(Duration::from_millis(50), move || {
-        let is_expanded = toast_stack_state.is_expanded();
-        let changed = toast_manager
-            .with(|m| m.advance(now(), is_expanded).changed);
-        if changed {
-            app.sync_toasts();
+    // 仅在存在撤销 Toast 时启动 50ms 心跳推进生命周期，空闲时完全停表避免空转
+    let has_toasts = computed(move || !toast_entries.get().is_empty());
+    let pump = stored(None::<Spawned<()>>);
+    effect(move || {
+        if let Some(previous) = pump.with(Option::take) {
+            previous.cancel();
         }
-        if !is_expanded {
-            for (_, pending, status) in app.toast_entries.get() {
-                if status != ToastTransitionStatus::Ending {
-                    let ms = pending.remaining_ms.get().saturating_sub(50);
-                    pending.remaining_ms.set(ms);
+        if !has_toasts.get() {
+            return;
+        }
+        pump.replace(Some(set_interval(Duration::from_millis(50), move || {
+            let is_expanded = toast_stack_state.is_expanded();
+            let changed = toast_manager
+                .with(|m| m.advance(now(), is_expanded).changed);
+            if changed {
+                app.sync_toasts();
+            }
+            if !is_expanded {
+                for (_, pending, status) in app.toast_entries.get() {
+                    if status != ToastTransitionStatus::Ending {
+                        let ms = pending.remaining_ms.get().saturating_sub(50);
+                        pending.remaining_ms.set(ms);
+                    }
                 }
             }
-        }
-        app.toast_tick.update(|t| *t = t.wrapping_add(1));
+            app.toast_tick.update(|t| *t = t.wrapping_add(1));
+        })));
     });
 
     view()

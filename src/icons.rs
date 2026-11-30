@@ -59,29 +59,42 @@ fn get_icon_inner_paths(icon_key: &str) -> &'static str {
     }
 }
 
-/// 生成带有彩色圆环进度条和居中矢量图标的完整 SVG markup
-/// 外层背景环轨采用 stroke="currentColor" stroke-opacity="0.12"，原生自适应任何明暗主题
-pub fn ring_progress_svg(icon_key: &str, progress: f32, color_hex: &str) -> String {
+/// 圆环进度量化步数：将连续进度离散为固定档位，避免每秒生成全新 SVG 字符串导致渲染缓存持续膨胀。
+pub const RING_PROGRESS_STEPS: u16 = 36;
+
+/// 将 `[0.0, 1.0]` 进度值量化为 `0..=RING_PROGRESS_STEPS` 离散档位。
+pub fn quantize_ring_step(progress: f32) -> u16 {
+    (progress.clamp(0.0, 1.0) * RING_PROGRESS_STEPS as f32).round() as u16
+}
+
+fn build_ring_progress_svg(
+    size: u32,
+    ring_stroke_width: f32,
+    inner_stroke_width: f32,
+    icon_key: &str,
+    progress: f32,
+    color_hex: &str,
+) -> String {
     let circumference = 87.964_f32; // 2 * PI * 14
-    let progress = progress.clamp(0.01, 1.0);
-    let offset = circumference * (1.0 - progress);
+    let quantized = quantize_ring_step(progress) as f32 / RING_PROGRESS_STEPS as f32;
+    let clamped = quantized.clamp(0.01, 1.0);
+    let offset = circumference * (1.0 - clamped);
     let inner_paths = get_icon_inner_paths(icon_key);
 
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="2.5" /><circle cx="18" cy="18" r="14" fill="none" stroke="{color_hex}" stroke-width="2.5" stroke-dasharray="{circumference:.2}" stroke-dashoffset="{offset:.2}" stroke-linecap="round" transform="rotate(-90 18 18)" /><g transform="translate(10, 10) scale(0.666)" stroke="{color_hex}" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">{inner_paths}</g></svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="{ring_stroke_width}" /><circle cx="18" cy="18" r="14" fill="none" stroke="{color_hex}" stroke-width="{ring_stroke_width}" stroke-dasharray="{circumference:.2}" stroke-dashoffset="{offset:.2}" stroke-linecap="round" transform="rotate(-90 18 18)" /><g transform="translate(10, 10) scale(0.666)" stroke="{color_hex}" fill="none" stroke-width="{inner_stroke_width}" stroke-linecap="round" stroke-linejoin="round">{inner_paths}</g></svg>"#
     )
+}
+
+/// 生成带有彩色圆环进度条和居中矢量图标的完整 SVG markup
+/// 外层背景环轨采用 stroke="currentColor" stroke-opacity="0.12"，原生自适应任何明暗主题
+pub fn ring_progress_svg(icon_key: &str, progress: f32, color_hex: &str) -> String {
+    build_ring_progress_svg(36, 2.5, 2.2, icon_key, progress, color_hex)
 }
 
 /// 生成适用于迷你胶囊的微型发光圆环进度图标（28x28 视口）
 pub fn mini_ring_progress_svg(icon_key: &str, progress: f32, color_hex: &str) -> String {
-    let circumference = 87.964_f32; // 2 * PI * 14
-    let progress = progress.clamp(0.01, 1.0);
-    let offset = circumference * (1.0 - progress);
-    let inner_paths = get_icon_inner_paths(icon_key);
-
-    format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="2.8" /><circle cx="18" cy="18" r="14" fill="none" stroke="{color_hex}" stroke-width="2.8" stroke-dasharray="{circumference:.2}" stroke-dashoffset="{offset:.2}" stroke-linecap="round" transform="rotate(-90 18 18)" /><g transform="translate(10, 10) scale(0.666)" stroke="{color_hex}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">{inner_paths}</g></svg>"#
-    )
+    build_ring_progress_svg(28, 2.8, 2.4, icon_key, progress, color_hex)
 }
 
 // ==================== 16 种丰富业务提醒矢量图标 ====================

@@ -61,20 +61,31 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .justify_center()
                 .text_color(move || theme().foreground)
                 .child(
-                    svg(move || {
-                        if let Some((_, it, _)) = active_item_info.get() {
-                            let is_exp = it.is_expired();
-                            let color = icons::get_item_color(&it.icon);
-                            let ratio = if is_exp { 1.0 } else { it.progress_ratio() };
-                            let markup = icons::mini_ring_progress_svg(&it.icon, ratio, color);
-                            nsh_core::element::ImageSrc::svg_markup(&markup)
-                        } else {
-                            let markup = icons::mini_ring_progress_svg("bell", 1.0, "#eab308");
-                            nsh_core::element::ImageSrc::svg_markup(&markup)
-                        }
-                    })
-                    .w(px(28.0))
-                    .h(px(28.0)),
+                    {
+                        let mini_ring_state = computed(move || {
+                            active_item_info.get().map(|(_, it, _)| {
+                                let step = if it.is_expired() {
+                                    icons::RING_PROGRESS_STEPS
+                                } else {
+                                    icons::quantize_ring_step(it.progress_ratio())
+                                };
+                                (it.icon, step)
+                            })
+                        });
+                        svg(move || {
+                            if let Some((icon_key, step)) = mini_ring_state.get() {
+                                let color = icons::get_item_color(&icon_key);
+                                let ratio = step as f32 / icons::RING_PROGRESS_STEPS as f32;
+                                let markup = icons::mini_ring_progress_svg(&icon_key, ratio, color);
+                                nsh_core::element::ImageSrc::svg_markup(&markup)
+                            } else {
+                                let markup = icons::mini_ring_progress_svg("bell", 1.0, "#eab308");
+                                nsh_core::element::ImageSrc::svg_markup(&markup)
+                            }
+                        })
+                        .w(px(28.0))
+                        .h(px(28.0))
+                    },
                 ),
         )
         // 中间文本信息（点击文本也可展开回卡片）
