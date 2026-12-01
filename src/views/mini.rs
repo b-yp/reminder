@@ -6,7 +6,6 @@ use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
 use crate::icons;
-use crate::localtime;
 use crate::theme_mode::{ACCENT_GOLD_STRONG, OVERDUE_FG};
 use crate::ui::tokens::font;
 use crate::ui;
@@ -19,14 +18,17 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         ..
     } = app;
     let on_expand = move || app.enter_full();
-    let on_save = move || app.save();
     let active_item_info = computed(move || {
         items.with(|list| {
             if list.is_empty() {
                 return None;
             }
-            // 优先展示第一个已到期的任务
-            if let Some((idx, it)) = list.iter().enumerate().find(|(_, it)| it.is_expired()) {
+            // 优先展示第一个未暂停的已到期任务
+            if let Some((idx, it)) = list
+                .iter()
+                .enumerate()
+                .find(|(_, it)| it.is_expired() && !it.is_paused)
+            {
                 return Some((idx, it.clone(), list.len()));
             }
             // 其次展示剩余时间最短的未暂停任务
@@ -197,13 +199,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             move || active_item_info.get().is_none(),
                             move || {
                                 if let Some((idx, _, _)) = active_item_info.get() {
-                                    let now = localtime::now();
-                                    items.update(|list| {
-                                        if idx < list.len() {
-                                            list[idx].complete(&now);
-                                        }
-                                    });
-                                    on_save();
+                                    app.complete_mini_item(idx);
                                 }
                             },
                             icons::icon_svg(icons::ICON_CHECK, 12.0, move || {

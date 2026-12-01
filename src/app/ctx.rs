@@ -28,6 +28,17 @@ pub struct PendingDelete {
     pub remaining_ms: std::rc::Rc<std::cell::Cell<u64>>,
 }
 
+/// 因提醒到期而临时弹出迷你胶囊的状态。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum DuePopupState {
+    /// 非到期自动弹窗（正常用户交互或已手动展开/收起）。
+    #[default]
+    Inactive,
+    /// 因到期从隐藏状态自动弹出：打卡清完到期项后自动隐藏。
+    /// `restore_full` 表示弹窗前用户原本使用的是完整卡片（隐藏后需恢复，且不覆盖持久化偏好）。
+    Active { restore_full: bool },
+}
+
 /// 撤销 Toast 的运动参数：退场时长与卡片自己的 transition（`motion::BASE`）对齐，
 /// 否则 manager 会在退场动画播完之前就把卡片卸载（`ToastMotion::sonner()` 默认是 200ms）。
 pub fn toast_motion() -> ToastMotion {
@@ -47,6 +58,7 @@ pub struct AppCtx {
     pub is_all_paused: Signal<bool>,
     pub opacity: Signal<f32>,
     pub is_mini: Signal<bool>,
+    pub due_popup: Signal<DuePopupState>,
     pub theme_mode: Signal<ThemeMode>,
     pub hotkey: Signal<String>,
     pub hotkey_enabled: Signal<bool>,
@@ -91,6 +103,7 @@ impl AppCtx {
             is_all_paused: signal(state.is_all_paused),
             opacity: signal(state.opacity),
             is_mini: signal(state.is_mini),
+            due_popup: signal(DuePopupState::Inactive),
             theme_mode: signal(state.theme_mode),
             hotkey: signal(hotkey::normalize(&state.hotkey)),
             hotkey_enabled: signal(state.hotkey_enabled),
@@ -128,6 +141,14 @@ impl AppCtx {
         self.persist();
     }
 
+    /// 持久化时使用的迷你状态：到期临时弹窗期间不覆盖用户原本的完整卡片偏好。
+    pub(crate) fn persisted_is_mini(&self) -> bool {
+        match self.due_popup.get() {
+            DuePopupState::Active { restore_full: true } => false,
+            _ => self.is_mini.get(),
+        }
+    }
+
     #[cfg(not(test))]
     fn persist(&self) {
         let win_placement = self
@@ -139,7 +160,7 @@ impl AppCtx {
             &self.items.get(),
             self.theme_mode.get(),
             self.opacity.get(),
-            self.is_mini.get(),
+            self.persisted_is_mini(),
             self.is_all_paused.get(),
             &self.hotkey.get(),
             self.hotkey_enabled.get(),
@@ -268,27 +289,87 @@ impl AppCtx {
         }
     }
 
-    /// 收起为迷你胶囊：两个抽屉都收掉，窗口跟着缩到胶囊尺寸。
-    pub fn enter_mini(&self) {
-        self.is_mini.set(true);
-        self.show_add.set(false);
-        self.show_settings.set(false);
+    fn set_mini_view(&self, mini: bool) {
+        self.is_mini.set(mini);
+        let (width, height) = if mini {
+            self.show_add.set(false);
+            self.show_settings.set(false);
+            (MINI_WIDTH, MINI_HEIGHT)
+        } else {
+            (WINDOW_WIDTH, WINDOW_HEIGHT)
+        };
         self.window_ref().set_bounds(WindowFrame {
-            width: Some(px(MINI_WIDTH)),
-            height: Some(px(MINI_HEIGHT)),
+            width: Some(px(width)),
+            height: Some(px(height)),
             ..Default::default()
         });
+    }
+
+    /// 收起为迷你胶囊：两个抽屉都收掉，窗口跟着缩到胶囊尺寸。
+    pub fn enter_mini(&self) {
+        self.due_popup.set(DuePopupState::Inactive);
+        self.set_mini_view(true);
         self.save();
     }
 
     /// 从胶囊展开为完整卡片。
     pub fn enter_full(&self) {
-        self.is_mini.set(false);
-        self.window_ref().set_bounds(WindowFrame {
-            width: Some(px(WINDOW_WIDTH)),
-            height: Some(px(WINDOW_HEIGHT)),
-            ..Default::default()
+        self.due_popup.set(DuePopupState::Inactive);
+        self.set_mini_view(false);
+        self.save();
+    }
+
+    /// 提醒到期且窗口处于隐藏状态时，以迷你胶囊形态临时弹出。
+    pub fn show_due_popup(&self) {
+        let restore_full = match self.due_popup.get() {
+            DuePopupState::Active { restore_full } => restore_full,
+            DuePopupState::Inactive => !self.is_mini.get(),
+        };
+        self.due_popup.set(DuePopupState::Active { restore_full });
+        if self.is_mini.get() {
+            self.show_add.set(false);
+            self.show_settings.set(false);
+        } else {
+            self.set_mini_view(true);
+        }
+        let win = self.window_ref();
+        win.show();
+        win.focus();
+    }
+
+    /// 结束到期临时弹窗：必要时先收起窗口到托盘，再恢复原本的完整卡片形态。
+    pub fn dismiss_due_popup(&self, hide_window: bool) {
+        let DuePopupState::Active { restore_full } = self.due_popup.get() else {
+            return;
+        };
+        self.due_popup.set(DuePopupState::Inactive);
+        if hide_window {
+            crate::window::hide_to_tray(&self.window_ref());
+        }
+        if restore_full {
+            self.set_mini_view(false);
+        }
+    }
+
+    /// 在迷你胶囊里点击打卡：完成当前项；若是由到期自动弹出的临时胶囊且已没有其他到期项，
+    /// 则自动收起回托盘并恢复原本形态。
+    pub fn complete_mini_item(&self, idx: usize) {
+        let now = crate::localtime::now();
+        let mut completed = false;
+        let mut has_remaining_expired = false;
+        self.items.update(|list| {
+            if idx < list.len() {
+                list[idx].complete(&now);
+                completed = true;
+                has_remaining_expired = list.iter().any(|it| it.is_expired() && !it.is_paused);
+            }
         });
+        if !completed {
+            return;
+        }
+        if !has_remaining_expired && matches!(self.due_popup.get(), DuePopupState::Active { .. }) {
+            self.dismiss_due_popup(true);
+        }
         self.save();
     }
 
@@ -333,5 +414,80 @@ impl AppCtx {
         }
         // 真正的替换由 `state::install_update` 的副作用做：它拿着已经摆好的新版本
         self.update.set(updater::Status::Installing);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::ReminderItem;
+
+    fn expired_item(id: u64, name: &str) -> ReminderItem {
+        let mut item = ReminderItem::new(name, "bell", 600);
+        item.id = id;
+        item.remaining_secs = 0;
+        item.overdue_secs = 5;
+        item
+    }
+
+    #[component]
+    fn DuePopupFlowHost() -> impl IntoElement {
+        let mut paused_expired = expired_item(3, "已暂停的逾期项");
+        paused_expired.is_paused = true;
+
+        let app = AppCtx::new(AppState {
+            items: vec![
+                expired_item(1, "喝水"),
+                expired_item(2, "起身"),
+                paused_expired,
+            ],
+            is_mini: false,
+            ..Default::default()
+        });
+
+        // 1. 从完整卡片隐藏态因到期弹出迷你胶囊：不覆盖持久化偏好
+        app.show_due_popup();
+        assert!(app.is_mini.get());
+        assert!(!app.persisted_is_mini());
+        assert_eq!(
+            app.due_popup.get(),
+            DuePopupState::Active { restore_full: true }
+        );
+
+        // 2. 打完第一项后仍有第二项到期：保持迷你胶囊与到期弹窗态
+        app.complete_mini_item(0);
+        assert!(app.is_mini.get());
+        assert_eq!(
+            app.due_popup.get(),
+            DuePopupState::Active { restore_full: true }
+        );
+
+        // 3. 打完最后一项到期任务：退出临时弹窗并恢复完整卡片形态
+        app.complete_mini_item(1);
+        assert!(!app.is_mini.get());
+        assert_eq!(app.due_popup.get(), DuePopupState::Inactive);
+
+        // 4. 再次临时弹出后，用户手动展开完整卡片：应立即解除临时弹窗态
+        app.show_due_popup();
+        assert!(app.is_mini.get());
+        app.enter_full();
+        assert!(!app.is_mini.get());
+        assert_eq!(app.due_popup.get(), DuePopupState::Inactive);
+
+        text("due-popup-ok")
+    }
+
+    #[test]
+    fn due_popup_switches_to_mini_and_restores_after_last_expired_check_in() {
+        use nsh_engine::{EngineConfig, Points, Root, Size};
+        use nsh_testing::Headless;
+
+        let config = EngineConfig {
+            viewport: Size::new(Points(320.0), Points(500.0)),
+            ..EngineConfig::new(Root::of::<DuePopupFlowHost>())
+        };
+        let mut app = Headless::start(config).expect("Headless started");
+        app.wait_for("due-popup-ok").unwrap();
+        assert!(app.screen().shows("due-popup-ok"));
     }
 }
