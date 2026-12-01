@@ -159,10 +159,7 @@ pub fn toggle_floating_window(window: &desktop::WindowRef) {
     let visible = window.state().is_some_and(|state| state.visible);
     match toggle_action(visible) {
         WindowToggle::Hide => window.hide(),
-        WindowToggle::Show => {
-            window.show();
-            window.focus();
-        }
+        WindowToggle::Show => crate::window::show_window(window),
     }
 }
 

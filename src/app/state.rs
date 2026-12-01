@@ -19,6 +19,7 @@ use super::{AppCtx, ctx::DuePopupState};
 pub fn install(app: AppCtx) {
     install_tray(app);
     install_close_handler(app);
+    install_reopen_handler(app);
     install_theme_effect(app);
     install_opacity_effect(app);
     install_hotkey_effect(app);
@@ -50,8 +51,7 @@ fn install_tray(app: AppCtx) {
                                 crate::window::hide_to_tray(&win);
                             } else {
                                 app.dismiss_due_popup(false);
-                                win.show();
-                                win.focus();
+                                crate::window::show_window(&win);
                             }
                         },
                     ),
@@ -62,9 +62,7 @@ fn install_tray(app: AppCtx) {
                     }),
                 ])
                 .on_click(move |_| {
-                    let win = app.window_ref();
-                    win.show();
-                    win.focus();
+                    crate::window::show_window(&app.window_ref());
                 }),
         ));
     });
@@ -77,6 +75,13 @@ fn install_close_handler(app: AppCtx) {
         app.dismiss_due_popup(false);
         app.save();
         crate::window::hide_to_tray(&app.window_ref());
+    });
+}
+
+/// 点击程序坞图标 / Finder 重新打开（macOS）或二次启动（Windows / Linux）时，呼出并聚焦主窗口。
+fn install_reopen_handler(app: AppCtx) {
+    desktop::on_reopen(move || {
+        crate::window::show_window(&app.window_ref());
     });
 }
 

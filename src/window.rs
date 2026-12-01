@@ -264,6 +264,12 @@ pub(crate) fn hide_to_tray(window: &desktop::WindowRef) {
     window.hide();
 }
 
+/// 呼出并聚焦挂件窗口（托盘点击、macOS 程序坞重新打开等共用）。
+pub(crate) fn show_window(window: &desktop::WindowRef) {
+    window.show();
+    window.focus();
+}
+
 /// 托盘菜单里的退出项：只写「退出」；退出后进程结束，提醒自然停止。
 pub(crate) const TRAY_EXIT_LABEL: &str = "退出";
 
