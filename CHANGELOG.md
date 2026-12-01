@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/b-yp/reminder/compare/v0.6.0...v0.6.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* handle macOS dock reopen to show hidden window ([5223cf5](https://github.com/b-yp/reminder/commit/5223cf534894e78d9f2596ffb48f05a026dd4e9d))
+* handle macOS dock reopen to show hidden window ([e53bdab](https://github.com/b-yp/reminder/commit/e53bdabff804bf729450bf80a5cfd2af26eb9798))
+
 ## [0.6.0](https://github.com/b-yp/reminder/compare/v0.5.3...v0.6.0) (2026-12-01)
 
 
