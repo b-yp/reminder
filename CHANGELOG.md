@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/b-yp/reminder/compare/v0.5.3...v0.6.0) (2026-12-01)
+
+
+### Features
+
+* pop up mini pill on due reminder and auto-hide after check-in ([1f16056](https://github.com/b-yp/reminder/commit/1f16056bf54a870220576ba27a15acace51e9bc7))
+* pop up mini pill on due reminder and auto-hide after check-in ([eb36363](https://github.com/b-yp/reminder/commit/eb363636f6cacd0e8405e462f25af637be8773f0))
+
 ## [0.5.3](https://github.com/b-yp/reminder/compare/v0.5.2...v0.5.3) (2026-11-30)
 
 
