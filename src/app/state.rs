@@ -13,7 +13,7 @@ use crate::constants::LOGO;
 use crate::hotkey::{self, HotkeyStatus};
 use crate::updater::{self, Status};
 
-use super::AppCtx;
+use super::{AppCtx, ctx::DuePopupState};
 
 /// 挂载全部应用级副作用。`App()` 每个实例调用一次。
 pub fn install(app: AppCtx) {
@@ -45,9 +45,11 @@ fn install_tray(app: AppCtx) {
                         move || {
                             let win = app.window_ref();
                             if visible {
+                                app.dismiss_due_popup(false);
                                 app.save();
                                 crate::window::hide_to_tray(&win);
                             } else {
+                                app.dismiss_due_popup(false);
                                 win.show();
                                 win.focus();
                             }
@@ -72,6 +74,7 @@ fn install_tray(app: AppCtx) {
 /// 系统注销 / 关机由平台结束进程；窗口关闭本身永远不退出应用。
 fn install_close_handler(app: AppCtx) {
     app.window_ref().on_close_press(move |_reason| {
+        app.dismiss_due_popup(false);
         app.save();
         crate::window::hide_to_tray(&app.window_ref());
     });
@@ -148,7 +151,13 @@ fn install_tick(app: AppCtx) {
 
         // 1. 窗口摆放变动检测与自动持久化（拖拽释放后 1 秒内保存）
         let mut pos_changed = false;
-        if let Some(state) = app.window_ref().state() {
+        let win_state = app.window_ref().state();
+        let is_definitely_hidden = matches!(win_state.as_ref(), Some(state) if !state.visible);
+        if is_definitely_hidden && matches!(app.due_popup.get(), DuePopupState::Active { .. }) {
+            // 用户通过热键或其他方式手动隐藏了到期弹窗，恢复原本形态
+            app.dismiss_due_popup(false);
+        }
+        if let Some(state) = win_state {
             let placement = crate::window::normal_placement(state.placement);
             if app.last_saved_placement.get() != Some(placement) {
                 app.last_saved_placement.set(Some(placement));
@@ -169,8 +178,13 @@ fn install_tick(app: AppCtx) {
                     }
                 }
             });
-            for item in newly_expired {
-                trigger_reminder_alarm(&alarm_label(&item), &app.window_ref());
+            if !newly_expired.is_empty() {
+                if is_definitely_hidden {
+                    app.show_due_popup();
+                }
+                for item in newly_expired {
+                    trigger_reminder_alarm(&alarm_label(&item), &app.window_ref());
+                }
             }
         }
 
