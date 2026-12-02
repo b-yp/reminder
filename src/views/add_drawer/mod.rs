@@ -1,5 +1,5 @@
-//! 「新建提醒」抽屉：常用推荐 / 自定义新提醒两个页签，含草稿复位、
-//! 循环周期与每天定点两套表单，以及图标主题选择。
+//! 「新建提醒」抽屉：新增提醒 / 常用两个页签，含草稿复位、
+//! 循环周期与每天定点两套表单、图标主题选择与常用模板回填。
 
 use nsh_base::{collapsible, theme};
 use nsh_core::prelude::*;
@@ -10,8 +10,7 @@ use crate::constants::{
 };
 use crate::icons;
 use crate::localtime;
-use crate::model::{ReminderItem, Schedule, insert_item_at_top};
-use crate::presets::{DAILY_PRESETS, INTERVAL_PRESETS};
+use crate::model::{FavoriteTemplate, ReminderItem, Schedule, insert_item_at_top};
 use crate::theme_mode::ACCENT_DANGER_FG;
 use crate::ui;
 use crate::ui::tokens::{font, radius, space};
@@ -20,14 +19,14 @@ use crate::views::presets;
 mod fields;
 use fields::{render_daily_fields, render_interval_fields, schedule_mode_button};
 
-/// 「新建提醒」抽屉的页签与自定义表单草稿。
+/// 「新建提醒」抽屉的页签与表单草稿。
 ///
 /// 默认值只在这里写一份：首次打开与之后每次重新打开都回到同一份初始状态，
 /// 复位逻辑（[`AddDraft::reset`]）不会再和 `signal(...)` 的初始值各写一遍。
 #[derive(Clone, Copy)]
 struct AddDraft {
-    /// 当前页签：false = 常用推荐，true = 自定义新提醒
-    tab_custom: Signal<bool>,
+    /// 当前页签：false = 新增提醒，true = 常用
+    tab_favorites: Signal<bool>,
     name: Signal<String>,
     /// 循环周期（分钟）
     mins: Signal<String>,
@@ -36,42 +35,66 @@ struct AddDraft {
     hour: Signal<String>,
     minute: Signal<String>,
     icon: Signal<String>,
+    /// 提交时是否同时保存为常用模板
+    save_favorite: Signal<bool>,
     error: Signal<Option<String>>,
 }
 
 impl Default for AddDraft {
     fn default() -> Self {
         Self {
-            tab_custom: signal(false),
+            tab_favorites: signal(false),
             name: signal(String::new()),
             mins: signal(DRAFT_MINS.to_string()),
             daily: signal(false),
             hour: signal(DRAFT_HOUR.to_string()),
             minute: signal(DRAFT_MINUTE.to_string()),
             icon: signal(DRAFT_ICON.to_string()),
+            save_favorite: signal(false),
             error: signal(None),
         }
     }
 }
 
 impl AddDraft {
-    /// 回到「干净首屏」：推荐页签、空名称、默认周期/时刻/图标、无错误提示
+    /// 回到「干净首屏」：新增提醒页签、空名称、默认周期/时刻/图标、无错误提示
     fn reset(&self) {
-        self.tab_custom.set(false);
+        self.tab_favorites.set(false);
         self.name.set(String::new());
         self.mins.set(DRAFT_MINS.to_string());
         self.daily.set(false);
         self.hour.set(DRAFT_HOUR.to_string());
         self.minute.set(DRAFT_MINUTE.to_string());
         self.icon.set(DRAFT_ICON.to_string());
+        self.save_favorite.set(false);
         self.error.set(None);
+    }
+
+    /// 将选中的常用模板回填到「新增提醒」表单，并切回表单页以便微调后开启
+    fn apply_favorite(&self, fav: FavoriteTemplate) {
+        self.name.set(fav.name);
+        self.icon.set(fav.icon);
+        match fav.schedule {
+            Schedule::Interval => {
+                self.daily.set(false);
+                self.mins.set(fav.interval_mins.max(1).to_string());
+            }
+            Schedule::Daily { hour, minute } => {
+                self.daily.set(true);
+                self.hour.set(format!("{hour:02}"));
+                self.minute.set(format!("{minute:02}"));
+            }
+        }
+        self.save_favorite.set(false);
+        self.error.set(None);
+        self.tab_favorites.set(false);
     }
 }
 
-/// 新建提醒抽屉（点击加号展开，集成常用推荐预设与自定义新提醒配置）。
+/// 新建提醒抽屉（点击加号展开，默认「新增提醒」表单，可切换到「常用」模板库）。
 ///
-/// 每次打开都从「常用推荐」和空草稿开始；收起时保持原样，
-/// 所以收起动画里不会先闪换成推荐页。
+/// 每次打开都从「新增提醒」和空草稿开始；收起时保持原样，
+/// 所以收起动画里不会先闪换页签。
 pub fn render(app: AppCtx) -> impl IntoElement {
     let AppCtx {
         show_add: show,
@@ -102,52 +125,34 @@ pub fn render(app: AppCtx) -> impl IntoElement {
             .border_color(move || theme().border)
             .flex_col()
             .gap(px(space::SNUG))
-            // 顶部分段选择：【常用推荐】与【自定义新提醒】
+            // 顶部分段选择：【新增提醒】与【常用】
             .child(ui::choice_group(
                 [
-                    (false, "常用推荐", icons::ICON_STAR),
-                    (true, "自定义新提醒", icons::ICON_EDIT),
+                    (false, "新增提醒", icons::ICON_EDIT),
+                    (true, "常用", icons::ICON_STAR),
                 ]
                 .into_iter()
-                .map(|(is_custom, label, icon)| {
+                .map(|(is_favorites, label, icon)| {
                     ui::segment_toggle(
                         label,
                         icon,
-                        move || draft.tab_custom.get() == is_custom,
+                        move || draft.tab_favorites.get() == is_favorites,
                         move |next: bool| {
                             if next {
-                                draft.tab_custom.set(is_custom);
+                                draft.tab_favorites.set(is_favorites);
                                 draft.error.set(None);
                             }
                         },
                     )
                 }),
             ))
-            // 模式切换区：常用推荐网格 vs 自定义配置表单
+            // 模式切换区：新增提醒表单 vs 常用模板库
             .child(
                 when(
-                    move || !draft.tab_custom.get(),
+                    move || !draft.tab_favorites.get(),
                     move || {
                         view()
                             .w_full()
-                            .p(px(6.0))
-                            .rounded(px(radius::LG))
-                            .bg(move || theme().card)
-                            .border_1()
-                            .border_color(move || theme().border)
-                            .flex_col()
-                            .gap(px(5.0))
-                            // 循环打卡：每隔 X 分钟提醒一次
-                            .child(presets::section_label("循环打卡", "按间隔反复提醒"))
-                            .child(presets::render_grid(INTERVAL_PRESETS, app))
-                            // 定点时刻：每天同一时刻提醒（午餐 / 下班 / 睡觉）
-                            .child(presets::section_label("定点时刻", "每天到点提醒"))
-                            .child(presets::render_grid(DAILY_PRESETS, app))
-                    },
-                )
-                .otherwise(move || {
-                    view()
-                        .w_full()
                         .p(px(space::GAP))
                         .rounded(px(radius::LG))
                         .bg(move || theme().card)
@@ -270,6 +275,24 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                     ),
                                 ])),
                         )
+                        // 同时存为常用模板开关
+                        .child(
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    text("同时存为常用")
+                                        .text_size(px(font::LABEL))
+                                        .text_color(move || theme().muted_foreground),
+                                )
+                                .child(ui::setting_switch(
+                                    draft.save_favorite,
+                                    false,
+                                    "同时存为常用",
+                                    move |next| draft.save_favorite.set(next),
+                                )),
+                        )
                         // 表单错误：紧挨提交按钮，说明「刚才那一下为什么没成」；
                         // 不再挂在名称标签右侧冒充名称的错误。
                         .child(when(
@@ -349,12 +372,12 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         let icon = draft.icon.get();
                                         let item = match schedule {
                                             Schedule::Interval => {
-                                                ReminderItem::new(&name, icon, interval_mins * 60)
+                                                ReminderItem::new(&name, &icon, interval_mins * 60)
                                             }
                                             Schedule::Daily { hour, minute } => {
                                                 ReminderItem::new_daily(
                                                     &name,
-                                                    icon,
+                                                    &icon,
                                                     u32::from(hour),
                                                     u32::from(minute),
                                                     &now,
@@ -365,11 +388,26 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                             ui::animate_rows();
                                             insert_item_at_top(list, item);
                                         });
+                                        if draft.save_favorite.get() {
+                                            app.add_favorite(FavoriteTemplate {
+                                                name,
+                                                icon,
+                                                interval_mins,
+                                                schedule,
+                                            });
+                                        }
                                         on_save();
                                         show.set(false);
                                     },
                                 ))),
                         )
+                })
+                .otherwise(move || {
+                    presets::render(
+                        app,
+                        move |fav| draft.apply_favorite(fav),
+                        move || draft.tab_favorites.set(false),
+                    )
                 }),
             ),
     )

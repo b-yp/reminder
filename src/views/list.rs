@@ -72,7 +72,7 @@ fn render_empty_state(on_add: impl Fn() + Copy + 'static) -> impl IntoElement {
                 ),
         )
         .child(view().pt(px(4.0)).window_drag(false).child(ui::text_button(
-            "添加常用提醒",
+            "新增提醒",
             true,
             on_add,
         )))
@@ -292,9 +292,10 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                         ))
                         .tooltip(ui::tooltip_bubble("完成打卡")),
                 )
-                // 延后与删除收进「⋯」菜单：删除触发底部撤销 Toast
+                // 延后、设为/取消常用与删除收进「⋯」菜单：删除触发底部撤销 Toast
                 .child(view().test_id("row-more").child(ui::row_menu(
                     move || item_sig.get().is_done_today(&localtime::now()),
+                    move || app.is_favorite(&item_sig.get().name),
                     move || {
                         let now = localtime::now();
                         let mut changed = false;
@@ -307,6 +308,7 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                             on_save();
                         }
                     },
+                    move || app.toggle_favorite_item(&item_sig.get()),
                     move || on_delete(item_id),
                 ))),
         )

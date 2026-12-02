@@ -16,7 +16,6 @@ pub mod icons;
 pub mod identity;
 pub mod localtime;
 pub mod model;
-pub(crate) mod presets;
 pub mod storage;
 pub mod theme_mode;
 pub mod ui;

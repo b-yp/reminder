@@ -8,12 +8,14 @@ use super::focus::focus_ring;
 use super::tokens::{font, motion, radius, size};
 use crate::icons;
 
-/// 提醒行右侧的「⋯」菜单：延后 5 分钟、删除。
+/// 提醒行右侧的「⋯」菜单：延后 5 分钟、设为/取消常用、删除。
 ///
 /// 删除只负责把意图交回页面（`on_delete`），触发底部带撤销倒计时的 Toast 浮层。
 pub fn row_menu(
     snooze_disabled: impl Fn() -> bool + Copy + 'static,
+    is_favorite: impl Fn() -> bool + Copy + 'static,
     on_snooze: impl Fn() + 'static,
+    on_toggle_favorite: impl Fn() + 'static,
     on_delete: impl Fn() + 'static,
 ) -> impl IntoElement {
     menu()
@@ -48,15 +50,24 @@ pub fn row_menu(
                     theme().muted_foreground
                 })),
         )
-        .child(item("延后 5 分钟", false, snooze_disabled, move || {
-            on_snooze()
-        }))
-        .child(item("删除提醒", true, || false, move || on_delete()))
+        .child(item(
+            || "延后 5 分钟",
+            false,
+            snooze_disabled,
+            move || on_snooze(),
+        ))
+        .child(item(
+            move || if is_favorite() { "取消常用" } else { "设为常用" },
+            false,
+            || false,
+            move || on_toggle_favorite(),
+        ))
+        .child(item(|| "删除提醒", true, || false, move || on_delete()))
 }
 
 /// 一个菜单项：`destructive` 决定文字色，`disabled` 跟随状态。
 fn item(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     destructive: bool,
     disabled: impl Fn() -> bool + Copy + 'static,
     on_select: impl Fn() + 'static,
@@ -95,7 +106,7 @@ mod tests {
         view()
             .w(px(320.0))
             .h(px(200.0))
-            .child(row_menu(|| false, || {}, || {}))
+            .child(row_menu(|| false, || false, || {}, || {}, || {}))
     }
 
     #[test]

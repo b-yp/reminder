@@ -579,6 +579,52 @@ fn format_clock(secs: u32) -> String {
     }
 }
 
+/// 用户收藏的常用提醒模板：保存名称、图标与提醒方式，可一键回填到「新增提醒」表单。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FavoriteTemplate {
+    pub name: String,
+    pub icon: String,
+    #[serde(default)]
+    pub interval_mins: u32,
+    #[serde(default)]
+    pub schedule: Schedule,
+}
+
+impl FavoriteTemplate {
+    /// 从现有提醒项提取可复用的常用模板
+    pub fn from_item(item: &ReminderItem) -> Self {
+        Self {
+            name: item.name.clone(),
+            icon: item.icon.clone(),
+            interval_mins: (item.interval_secs / 60).max(1),
+            schedule: item.schedule,
+        }
+    }
+
+    /// 展示在常用卡片右侧的简短时间标识（如 `30m` 或 `12:00`）
+    pub fn badge(&self) -> String {
+        match self.schedule {
+            Schedule::Interval => format!("{}m", self.interval_mins.max(1)),
+            Schedule::Daily { hour, minute } => format!("{hour:02}:{minute:02}"),
+        }
+    }
+}
+
+/// 保存常用模板：若已存在同名模板则更新内容并置顶，否则插入到最前
+pub(crate) fn upsert_favorite(list: &mut Vec<FavoriteTemplate>, fav: FavoriteTemplate) {
+    if let Some(pos) = list.iter().position(|x| x.name == fav.name) {
+        list.remove(pos);
+    }
+    list.insert(0, fav);
+}
+
+/// 按名称取消常用模板，返回是否确实移除了条目
+pub(crate) fn remove_favorite_by_name(list: &mut Vec<FavoriteTemplate>, name: &str) -> bool {
+    let before = list.len();
+    list.retain(|x| x.name != name);
+    list.len() != before
+}
+
 /// 将新提醒项插入到列表顶部，保证在主滚动区域内立即可见
 pub(crate) fn insert_item_at_top(list: &mut Vec<ReminderItem>, item: ReminderItem) {
     list.insert(0, item);

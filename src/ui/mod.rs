@@ -31,7 +31,7 @@ pub use disclosure::disclosure_row;
 pub use field::text_field;
 pub use focus::focus_ring;
 pub use menu::row_menu;
-pub use preset::preset_card;
+pub use preset::favorite_card;
 pub use progress::progress_bar;
 pub use switch::setting_switch;
 

@@ -1,141 +1,178 @@
-//! 常用推荐预设的渲染：单张预设卡片 + 两列网格 + 分组小标题。
+//! 「常用」页签视图：展示用户收藏的常用提醒模板列表与空状态引导。
 //!
-//! 预设数据在 `crate::presets`；这里只负责外观与「点击加入列表」的行为。
+//! 点击卡片通过 `on_select` 回填到「新增提醒」表单（方案 A），
+//! 右侧「×」按钮直接取消常用。
 
 use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
-use crate::localtime;
-use crate::model::{ReminderItem, insert_item_at_top};
-use crate::presets::{PresetKind, PresetReminder};
+use crate::icons;
+use crate::model::FavoriteTemplate;
 use crate::ui;
-use crate::ui::tokens::font;
+use crate::ui::tokens::{font, radius, space};
 
-/// 渲染单个常用推荐预设卡片（精致卡片、无勾选、清晰时间标识、单例防重）
-pub(crate) fn render_card(preset: &'static PresetReminder, app: AppCtx) -> impl IntoElement {
-    let AppCtx { items, .. } = app;
-    let on_save = move || app.save();
-    let name = preset.name;
-    let icon = preset.icon_key;
-    let badge = match preset.kind {
-        PresetKind::Interval(mins) => format!("{mins}m"),
-        PresetKind::Daily(hour, minute) => format!("{hour:02}:{minute:02}"),
-    };
+/// 渲染「常用」页签内容：有收藏时展示模板列表，为空时展示引导与快捷返回按钮。
+pub(crate) fn render(
+    app: AppCtx,
+    on_select: impl Fn(FavoriteTemplate) + Copy + 'static,
+    on_go_add: impl Fn() + Copy + 'static,
+) -> impl IntoElement {
+    let AppCtx { favorites, .. } = app;
 
-    let is_running = computed(move || items.with(|list| list.iter().any(|x| x.name == name)));
-
-    // 卡片本身是 ui::preset_card（底座 nsh/base button）：已在列表里时语义上禁用，
-    // 不再重复添加，读屏会读出不可用。
-    ui::preset_card(
-        name,
-        badge,
-        icon,
-        move || is_running.get(),
-        move || {
-            if !is_running.get() {
-                let now = localtime::now();
-                let item = match preset.kind {
-                    PresetKind::Interval(mins) => ReminderItem::new(name, icon, mins * 60),
-                    PresetKind::Daily(hour, minute) => {
-                        ReminderItem::new_daily(name, icon, hour, minute, &now)
-                    }
-                };
-                items.update(|list| {
-                    ui::animate_rows();
-                    insert_item_at_top(list, item);
-                });
-                on_save();
-            }
-        },
-    )
-}
-
-/// 预设卡片的两列网格
-pub(crate) fn render_grid(presets: &'static [PresetReminder], app: AppCtx) -> impl IntoElement {
     view()
         .w_full()
+        .p(px(space::GAP))
+        .rounded(px(radius::LG))
+        .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
         .flex_col()
-        .gap(px(4.5))
-        .children(presets.chunks(2).map(|pair| {
-            view()
-                .w_full()
-                .flex_row()
-                .gap(px(4.5))
-                .children(pair.iter().map(|preset| render_card(preset, app)))
-        }))
+        .gap(px(5.0))
+        .child(
+            when(
+                move || favorites.with(|list| list.is_empty()),
+                move || render_empty(on_go_add),
+            )
+            .otherwise(move || {
+                view()
+                    .w_full()
+                    .flex_col()
+                    .gap(px(5.0))
+                    .child(
+                        view()
+                            .w_full()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                text("常用模板")
+                                    .text_size(px(font::LABEL))
+                                    .text_color(move || theme().muted_foreground),
+                            )
+                            .child(
+                                text("点击填入表单")
+                                    .text_size(px(font::CAPTION))
+                                    .text_color(move || theme().muted_foreground),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .w_full()
+                            .flex_col()
+                            .gap(px(4.5))
+                            .child(each(
+                                favorites,
+                                |fav| fav.name.clone(),
+                                move |fav_sig, _| {
+                                    let fav = fav_sig.get_untracked();
+                                    let name_for_remove = fav.name.clone();
+                                    let badge = fav.badge();
+                                    let icon = fav.icon.clone();
+                                    let name = fav.name.clone();
+                                    ui::favorite_card(
+                                        name,
+                                        badge,
+                                        icon,
+                                        move || on_select(fav_sig.get()),
+                                        move || app.remove_favorite(&name_for_remove),
+                                    )
+                                },
+                            )),
+                    )
+            }),
+        )
 }
 
-/// 预设分组的小标题（「循环打卡」「定点时刻」）
-pub(crate) fn section_label(title: &'static str, hint: &'static str) -> impl IntoElement {
+/// 暂无常用模板时的空状态引导
+fn render_empty(on_go_add: impl Fn() + Copy + 'static) -> impl IntoElement {
     view()
         .w_full()
-        .flex_row()
+        .py(px(18.0))
+        .px(px(10.0))
+        .flex_col()
         .items_center()
-        .justify_between()
+        .justify_center()
+        .gap(px(space::SNUG))
         .child(
-            text(title)
-                .text_size(px(font::LABEL))
-                .text_color(move || theme().muted_foreground),
+            view()
+                .w(px(30.0))
+                .h(px(30.0))
+                .rounded_full()
+                .bg(move || theme().muted)
+                .items_center()
+                .justify_center()
+                .child(icons::icon_svg(icons::ICON_STAR, 14.0, move || {
+                    theme().muted_foreground
+                })),
         )
         .child(
-            text(hint)
+            text("暂无常用提醒")
+                .text_size(px(font::BODY))
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            text("可在「新增提醒」时开启保存，或在列表「⋯」菜单中收藏")
                 .text_size(px(font::CAPTION))
                 .text_color(move || theme().muted_foreground),
         )
+        .child(view().pt(px(2.0)).child(ui::text_button(
+            "去新增提醒",
+            false,
+            on_go_add,
+        )))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::presets::INTERVAL_PRESETS;
+    use crate::model::Schedule;
     use crate::storage::AppState;
-    use crate::views::list;
 
     #[component]
-    fn PresetAddBehaviorHost() -> impl IntoElement {
-        let items = signal(vec![ReminderItem::new("旧任务", "droplet", 1800)]);
+    fn FavoritesHost() -> impl IntoElement {
+        let selected = signal(Option::<String>::None);
         let app = AppCtx::new(AppState {
-            items: items.get(),
+            favorites: vec![FavoriteTemplate {
+                name: "番茄专注".to_string(),
+                icon: "clock".to_string(),
+                interval_mins: 25,
+                schedule: Schedule::Interval,
+            }],
             ..Default::default()
         });
         view()
             .w(px(320.0))
-            .h(px(500.0))
+            .h(px(360.0))
             .flex_col()
-            .child(render_grid(INTERVAL_PRESETS, app))
-            .child(list::render(app))
+            .child(render(
+                app,
+                move |fav| selected.set(Some(fav.name)),
+                || {},
+            ))
+            .child(text(move || selected.get().unwrap_or_default()))
     }
+
     #[test]
-    fn test_preset_add_inserts_at_top_headless() {
+    fn test_favorite_select_and_remove_headless() {
         use nsh_engine::{EngineConfig, Points, Root, Size};
         use nsh_testing::Headless;
 
         let config = EngineConfig {
-            viewport: Size::new(Points(320.0), Points(500.0)),
-            ..EngineConfig::new(Root::of::<PresetAddBehaviorHost>())
+            viewport: Size::new(Points(320.0), Points(360.0)),
+            ..EngineConfig::new(Root::of::<FavoritesHost>())
         };
         let mut app = Headless::start(config).expect("Headless started");
-        app.wait_for("旧任务").unwrap();
-        assert!(app.screen().shows("旧任务"));
+        app.wait_for("番茄专注").unwrap();
+        assert!(app.screen().shows("25m"));
 
-        // 点击预设卡片「番茄专注」
-        app.press("番茄专注").unwrap();
-        app.wait_for("25m").unwrap();
+        // 1. 点击卡片回填：回调收到模板名
+        app.press("role:button[番茄专注]").unwrap();
+        app.wait_for("番茄专注").unwrap();
 
-        // 验证生产代码实际将新行渲染在「旧任务」之前
-        let texts = app.screen().texts();
-        let new_item_idx = texts
-            .iter()
-            .rposition(|&t| t == "番茄专注")
-            .expect("番茄专注已渲染到提醒列表中");
-        let old_item_idx = texts
-            .iter()
-            .position(|&t| t == "旧任务")
-            .expect("旧任务存在");
-        assert!(
-            new_item_idx < old_item_idx,
-            "新增提醒 (番茄专注 index={new_item_idx}) 必须渲染在旧任务 (index={old_item_idx}) 之前"
-        );
+        // 2. 点击取消常用按钮：列表变空并显示空状态引导
+        app.press("role:button[取消常用 番茄专注]").unwrap();
+        app.wait_for("暂无常用提醒").unwrap();
+        assert!(app.screen().shows("暂无常用提醒"));
     }
 }

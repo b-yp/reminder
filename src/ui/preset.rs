@@ -1,4 +1,4 @@
-//! 常用推荐卡片：一个已经填好时长的预设，按一下加入列表。
+//! 常用模板卡片：展示用户保存的常用提醒，点击回填到「新增提醒」表单，右侧支持取消常用。
 
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
@@ -6,93 +6,99 @@ use nsh_core::prelude::*;
 use super::focus::focus_ring;
 use super::tokens::{font, motion, radius};
 use crate::icons;
-use crate::theme_mode::{ACCENT_DONE_BG, ACCENT_DONE_BORDER, ACCENT_DONE_FG};
 
-/// 推荐预设卡片。`added` 为真时表示已经在列表里：语义上禁用（读屏会读出
-/// 「不可用」），外观用「已加入」的绿色，而不是另一种可点样式。
-pub fn preset_card(
-    name: &'static str,
+/// 常用模板卡片：左侧主体点击回填表单，右侧「×」按钮用于取消常用。
+pub fn favorite_card(
+    name: String,
     badge: String,
-    icon_key: &'static str,
-    added: impl Fn() -> bool + Copy + 'static,
-    on_press: impl Fn() + 'static,
+    icon_key: String,
+    on_select: impl Fn() + 'static,
+    on_remove: impl Fn() + 'static,
 ) -> impl IntoElement {
-    button()
-        .accessibility_label(name)
-        .disabled(added)
-        .flex_1()
-        .px(px(7.0))
-        .py(px(5.0))
+    let label_for_select = name.clone();
+    let label_for_remove = format!("取消常用 {name}");
+
+    view()
+        .w_full()
         .rounded(px(radius::LG))
         .flex_row()
         .items_center()
-        .justify_between()
-        .bg(move || {
-            if added() {
-                ACCENT_DONE_BG
-            } else {
-                theme().secondary
-            }
-        })
+        .bg(move || theme().secondary)
         .border_1()
-        .border_color(move || {
-            if added() {
-                ACCENT_DONE_BORDER
-            } else {
-                theme().border
-            }
-        })
-        .hover(move |s| {
-            s.bg(move || {
-                if added() {
-                    ACCENT_DONE_BG
-                } else {
-                    theme().muted
-                }
-            })
-        })
-        .active(|s| s.scale(0.98).opacity(0.9))
-        .focus_visible(focus_ring)
-        .transition_colors()
-        .transition_transform()
-        .duration(move || if reduce_motion() { 0.0_f32 } else { motion::FAST })
-        .on_press(move || on_press())
+        .border_color(move || theme().border)
         .child(
-            view()
+            button()
+                .accessibility_label(label_for_select)
+                .flex_1()
+                .min_w(px(0.0))
+                .px(px(7.0))
+                .py(px(5.0))
+                .rounded_l(px(radius::LG))
                 .flex_row()
                 .items_center()
-                .gap(px(5.0))
-                .child(icons::icon_svg(
-                    icons::get_icon_markup(icon_key),
-                    12.0,
-                    icons::get_item_adaptive(icon_key),
-                ))
-                .child(text(name).text_size(px(font::LABEL)).text_color(move || {
-                    if added() {
-                        ACCENT_DONE_FG
-                    } else {
-                        theme().foreground
-                    }
-                })),
+                .justify_between()
+                .gap(px(6.0))
+                .hover(move |s| s.bg(move || theme().muted))
+                .active(|s| s.scale(0.99).opacity(0.9))
+                .focus_visible(focus_ring)
+                .transition_colors()
+                .transition_transform()
+                .duration(move || if reduce_motion() { 0.0_f32 } else { motion::FAST })
+                .on_press(move || on_select())
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex_row()
+                        .items_center()
+                        .gap(px(5.0))
+                        .child(icons::icon_svg(
+                            icons::get_icon_markup(&icon_key),
+                            12.0,
+                            icons::get_item_adaptive(&icon_key),
+                        ))
+                        .child(
+                            text(name)
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .text_size(px(font::LABEL))
+                                .text_color(move || theme().foreground)
+                                .truncate(),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_shrink_0()
+                        .px(px(4.0))
+                        .py(px(1.5))
+                        .rounded(px(radius::SM))
+                        .bg(move || theme().muted)
+                        .child(
+                            text(badge)
+                                .text_size(px(font::CAPTION))
+                                .text_color(move || theme().muted_foreground),
+                        ),
+                ),
         )
         .child(
-            view()
-                .px(px(4.0))
-                .py(px(1.5))
-                .rounded(px(radius::SM))
-                .bg(move || {
-                    if added() {
-                        ACCENT_DONE_BORDER.opacity(0.35)
-                    } else {
-                        theme().muted
-                    }
-                })
-                .child(text(badge).text_size(px(font::CAPTION)).text_color(move || {
-                    if added() {
-                        ACCENT_DONE_FG
-                    } else {
-                        theme().muted_foreground
-                    }
+            button()
+                .accessibility_label(label_for_remove)
+                .flex_shrink_0()
+                .w(px(22.0))
+                .h(px(24.0))
+                .mr(px(2.0))
+                .rounded(px(radius::MD))
+                .items_center()
+                .justify_center()
+                .hover(move |s| s.bg(move || theme().muted))
+                .active(|s| s.scale(0.94).opacity(0.85))
+                .focus_visible(focus_ring)
+                .transition_colors()
+                .transition_transform()
+                .duration(move || if reduce_motion() { 0.0_f32 } else { motion::FAST })
+                .on_press(move || on_remove())
+                .child(icons::icon_svg(icons::ICON_X, 10.0, move || {
+                    theme().muted_foreground
                 })),
         )
 }

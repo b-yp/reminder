@@ -11,11 +11,10 @@ test("renders reminder app and adds a reminder", async () => {
   }
   expect(app.texts()).toContain("reminder 提醒");
 
-  // 不依赖用户已有的提醒：自己建一条短名字的提醒，再看它是否出现在列表里
+  // 打开新建抽屉默认就在「新增提醒」表单，直接填写并开启
   const name = `测试${Date.now() % 100000}`;
   await app.press("role:button[新建提醒]");
-  await app.waitFor("role:button[自定义新提醒]");
-  await app.press("role:button[自定义新提醒]");
+  await app.waitFor("role:button[新增提醒]");
   await app.type("custom-name", name);
   await app.press("role:button[开启提醒]");
   await app.waitFor(`text:${name}`);
@@ -48,15 +47,12 @@ test("offers launch at login in the settings drawer", async () => {
   expect(texts.join(" ")).toContain("登录系统后自动");
 });
 
-test("offers fixed-time daily reminders in the custom form", async () => {
+test("offers fixed-time daily reminders in the add form", async () => {
   const app = await open(".");
   if (!app.texts().includes("reminder 提醒")) {
     await app.press("role:button[展开为卡片]");
   }
   await app.press("role:button[新建提醒]");
-  await app.waitFor("role:button[自定义新提醒]");
-  // 展开自定义新提醒：默认按循环周期配置
-  await app.press("role:button[自定义新提醒]");
   await app.waitFor("role:button[每天定点]");
   expect(app.texts()).toContain("循环周期");
 
@@ -77,29 +73,39 @@ test("offers fixed-time daily reminders in the custom form", async () => {
   expect(app.texts()).toContain("循环周期");
 });
 
-test("clears the add drawer's tab and draft when reopened", async () => {
+test("saves a favorite, fills it back into the add form, and resets draft on reopen", async () => {
   const app = await open(".");
   if (!app.texts().includes("reminder 提醒")) {
     await app.press("role:button[展开为卡片]");
   }
-  // 1. 打开新建抽屉，切到「自定义新提醒」，填名称并改成「每天定点」
+
+  // 1. 打开新建抽屉，切到「常用」：默认没有写死预设
   await app.press("role:button[新建提醒]");
-  await app.waitFor("role:button[自定义新提醒]");
-  await app.press("role:button[自定义新提醒]");
-  await app.waitFor("role:button[每天定点]");
+  await app.waitFor("role:button[常用]");
+  await app.press("role:button[常用]");
+  await app.waitFor("text:暂无常用提醒");
+  expect(app.texts()).toContain("暂无常用提醒");
+
+  // 2. 切回「新增提醒」，勾选「同时存为常用」并开启一条提醒
+  await app.press("role:button[新增提醒]");
+  await app.waitFor("text:提醒事项名称");
   await app.type("custom-name", "站姿切换");
-  await app.press("role:button[每天定点]");
-  await app.waitFor("text:每天提醒时间");
+  await app.press("role:switch[同时存为常用]");
+  await app.press("role:button[开启提醒]");
+  await app.waitFor("text:站姿切换");
+
+  // 3. 重新打开新建抽屉，切到「常用」能看到刚存的模板，点一下回填到「新增提醒」
+  await app.press("role:button[新建提醒]");
+  await app.waitFor("role:button[常用]");
+  await app.press("role:button[常用]");
+  await app.waitFor("role:button[站姿切换]");
+  await app.press("role:button[站姿切换]");
+  await app.waitFor("text:提醒事项名称");
   expect(app.value("custom-name")).toBe("站姿切换");
 
-  // 2. 收起再重新打开：页签回到「常用推荐」
+  // 4. 收起再重新打开：页签回到「新增提醒」，草稿复位成干净首屏
   await app.press("role:button[新建提醒]");
   await app.press("role:button[新建提醒]");
-  await app.waitFor("text:循环打卡");
-  expect(app.texts()).toContain("常用推荐");
-
-  // 3. 再次切到「自定义新提醒」：名称、提醒方式也已复位成干净首屏
-  await app.press("role:button[自定义新提醒]");
   await app.waitFor("text:提醒事项名称");
   expect(app.value("custom-name")).toBe("");
   expect(app.texts()).toContain("快捷填入");

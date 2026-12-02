@@ -12,7 +12,9 @@ use nsh_core::prelude::*;
 
 use crate::constants::{MINI_HEIGHT, MINI_WIDTH, UNDO_SECONDS, WINDOW_HEIGHT, WINDOW_WIDTH};
 use crate::hotkey::{self, HotkeyStatus};
-use crate::model::{ReminderItem, undo_restore_item};
+use crate::model::{
+    FavoriteTemplate, ReminderItem, remove_favorite_by_name, undo_restore_item, upsert_favorite,
+};
 use crate::storage::AppState;
 #[cfg(not(test))]
 use crate::storage::persist_current;
@@ -55,6 +57,7 @@ pub fn toast_motion() -> ToastMotion {
 #[derive(Clone, Copy)]
 pub struct AppCtx {
     pub items: Signal<Vec<ReminderItem>>,
+    pub favorites: Signal<Vec<FavoriteTemplate>>,
     pub is_all_paused: Signal<bool>,
     pub opacity: Signal<f32>,
     pub is_mini: Signal<bool>,
@@ -100,6 +103,7 @@ impl AppCtx {
         };
         Self {
             items: signal(state.items),
+            favorites: signal(state.favorites),
             is_all_paused: signal(state.is_all_paused),
             opacity: signal(state.opacity),
             is_mini: signal(state.is_mini),
@@ -158,6 +162,7 @@ impl AppCtx {
             .or_else(|| self.last_saved_placement.get());
         persist_current(
             &self.items.get(),
+            &self.favorites.get(),
             self.theme_mode.get(),
             self.opacity.get(),
             self.persisted_is_mini(),
@@ -261,6 +266,38 @@ impl AppCtx {
                 .map(|(id, item, status)| (*id, item.clone(), status))
                 .collect::<Vec<_>>()
         }));
+    }
+
+    /// 查询某个名称是否已在常用模板中
+    pub fn is_favorite(&self, name: &str) -> bool {
+        self.favorites
+            .with(|list| list.iter().any(|fav| fav.name == name))
+    }
+
+    /// 保存或更新常用模板并落盘
+    pub fn add_favorite(&self, fav: FavoriteTemplate) {
+        self.favorites.update(|list| upsert_favorite(list, fav));
+        self.save();
+    }
+
+    /// 取消常用模板并落盘
+    pub fn remove_favorite(&self, name: &str) {
+        let mut changed = false;
+        self.favorites.update(|list| {
+            changed = remove_favorite_by_name(list, name);
+        });
+        if changed {
+            self.save();
+        }
+    }
+
+    /// 切换列表项的常用状态：已收藏则取消，未收藏则保存其名称、图标与时间设置
+    pub fn toggle_favorite_item(&self, item: &ReminderItem) {
+        if self.is_favorite(&item.name) {
+            self.remove_favorite(&item.name);
+        } else {
+            self.add_favorite(FavoriteTemplate::from_item(item));
+        }
     }
 
     /// 展开「新建提醒」抽屉（收起设置抽屉，并强制复位草稿）。
