@@ -71,6 +71,8 @@ fn install_tray(app: AppCtx) {
 /// 顶栏叉号、Alt+F4、任务栏关闭等请求先到这里：保存后收进托盘，提醒计时继续。
 /// 系统注销 / 关机由平台结束进程；窗口关闭本身永远不退出应用。
 fn install_close_handler(app: AppCtx) {
+    // NSH 0.8+: 显式声明仅由 `desktop::quit()` 退出，避免最后窗口关闭时在桌面端误退出
+    desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
     app.window_ref().on_close_press(move |_reason| {
         app.dismiss_due_popup(false);
         app.save();
