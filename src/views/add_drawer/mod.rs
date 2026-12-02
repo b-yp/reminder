@@ -347,14 +347,24 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         }
                                         let now = localtime::now();
                                         let icon = draft.icon.get();
-                                        let item = match schedule {
+                                        let (kind, mins_opt, hour_opt) = match schedule {
                                             Schedule::Interval => {
-                                                ReminderItem::new(&name, icon, interval_mins * 60)
+                                                ("interval", Some(interval_mins), None)
                                             }
+                                            Schedule::Daily { hour, .. } => {
+                                                ("daily", None, Some(hour))
+                                            }
+                                        };
+                                        let item = match schedule {
+                                            Schedule::Interval => ReminderItem::new(
+                                                &name,
+                                                icon.clone(),
+                                                interval_mins * 60,
+                                            ),
                                             Schedule::Daily { hour, minute } => {
                                                 ReminderItem::new_daily(
                                                     &name,
-                                                    icon,
+                                                    icon.clone(),
                                                     u32::from(hour),
                                                     u32::from(minute),
                                                     &now,
@@ -365,6 +375,14 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                             ui::animate_rows();
                                             insert_item_at_top(list, item);
                                         });
+                                        let items_count = items.with(|list| list.len());
+                                        crate::analytics::track_custom_reminder_created(
+                                            kind,
+                                            &icon,
+                                            mins_opt,
+                                            hour_opt,
+                                            items_count,
+                                        );
                                         on_save();
                                         show.set(false);
                                     },

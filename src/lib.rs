@@ -8,6 +8,7 @@
 //! 等领域模块。
 
 mod alarm;
+mod analytics;
 mod app;
 pub mod autostart;
 mod constants;

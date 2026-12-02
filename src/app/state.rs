@@ -24,6 +24,7 @@ pub fn install(app: AppCtx) {
     install_hotkey_effect(app);
     install_tick(app);
     install_update(app);
+    install_analytics(app);
 }
 
 /// 系统托盘：左键唤回窗口，右键菜单是唯一真正的退出入口。
@@ -144,6 +145,7 @@ fn install_hotkey_effect(app: AppCtx) {
 fn install_tick(app: AppCtx) {
     let tick_count = std::rc::Rc::new(std::cell::Cell::new(0u64));
     let tick_count_cloned = tick_count.clone();
+    let last_visible = std::rc::Rc::new(std::cell::Cell::new(None::<bool>));
     let tick_timer = stored(None::<Spawned<()>>);
     tick_timer.replace(Some(set_interval(Duration::from_secs(1), move || {
         let count = tick_count_cloned.get() + 1;
@@ -152,7 +154,18 @@ fn install_tick(app: AppCtx) {
         // 1. 窗口摆放变动检测与自动持久化（拖拽释放后 1 秒内保存）
         let mut pos_changed = false;
         let win_state = app.window_ref().state();
+        let is_visible = win_state.as_ref().is_some_and(|state| state.visible);
         let is_definitely_hidden = matches!(win_state.as_ref(), Some(state) if !state.visible);
+        if let Some(state) = win_state.as_ref() {
+            if let Some(prev) = last_visible.get()
+                && prev != state.visible
+            {
+                let reason = crate::analytics::take_visibility_reason();
+                crate::analytics::track_window_visibility_changed(state.visible, reason);
+            }
+            last_visible.set(Some(state.visible));
+            crate::analytics::record_tick(state.visible, app.is_mini.get());
+        }
         if is_definitely_hidden && matches!(app.due_popup.get(), DuePopupState::Active { .. }) {
             // 用户通过热键或其他方式手动隐藏了到期弹窗，恢复原本形态
             app.dismiss_due_popup(false);
@@ -183,6 +196,7 @@ fn install_tick(app: AppCtx) {
                     app.show_due_popup();
                 }
                 for item in newly_expired {
+                    crate::analytics::record_triggered();
                     trigger_reminder_alarm(&alarm_label(&item), &app.window_ref());
                 }
             }
@@ -191,6 +205,14 @@ fn install_tick(app: AppCtx) {
         // 每 15 秒同步一次（确保离线补偿时间戳最新），或在窗口移动/任务到期时立即同步
         if count % 15 == 0 || state_changed {
             app.save();
+        }
+
+        // 每 60 秒检查一次本地日期：托盘常驻跨天或休眠唤醒后，补发当日心跳保证日活准确
+        if count.is_multiple_of(60) {
+            let today = crate::localtime::now().day;
+            let items_count = app.items.with(|list| list.len());
+            let is_mini = app.is_mini.get();
+            crate::analytics::maybe_track_heartbeat(today, items_count, is_visible, is_mini);
         }
     })));
 }
@@ -311,6 +333,39 @@ fn install_update(app: AppCtx) {
         {
             eprintln!("[reminder] 退出时更新失败：{error}");
         }
+        async {}
+    });
+}
+
+/// Aptabase 埋点：启动时上报列表数量与形态，真正退出时上报本次运行时长与列表数量。
+fn install_analytics(app: AppCtx) {
+    crate::analytics::set_enabled(app.analytics_enabled.get());
+    let today_day = crate::localtime::now().day;
+    let items_count = app.items.with(|list| list.len());
+    let is_mini = app.is_mini.get();
+    let autostart = app.autostart_enabled.get();
+    let theme_mode = match app.theme_mode.get() {
+        crate::theme_mode::ThemeMode::Dark => "dark",
+        crate::theme_mode::ThemeMode::Light => "light",
+        crate::theme_mode::ThemeMode::System => "system",
+    };
+    let hotkey_enabled = app.hotkey_enabled.get();
+    let version = app.update_version.get();
+    crate::analytics::init(&version);
+    crate::analytics::track_started(crate::analytics::StartupSnapshot {
+        today_day,
+        items_count,
+        is_mini,
+        autostart,
+        theme_mode,
+        hotkey_enabled,
+    });
+
+    desktop::on_app_quit(move || {
+        let items_count = app.items.with(|list| list.len());
+        let is_visible = app.window_ref().state().is_some_and(|s| s.visible);
+        let is_mini = app.is_mini.get();
+        crate::analytics::track_exited(items_count, is_visible, is_mini);
         async {}
     });
 }

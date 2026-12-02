@@ -13,6 +13,9 @@ use crate::theme_mode::{ACCENT_GOLD_BG, ACCENT_GOLD_STRONG, OVERDUE_FG, OVERDUE_
 use crate::ui;
 use crate::ui::tokens::{font, radius, space};
 
+/// 列表卡片「延后」一次的固定时长（秒）
+const SNOOZE_SECS: u32 = 300;
+
 /// 核心列表：当列表为空时展示精致的空状态引导；有任务时基于 each 原语基于 key 响应式高效追踪每个 item 的变化
 pub fn render(app: AppCtx) -> impl IntoElement {
     let AppCtx { items, .. } = app;
@@ -274,11 +277,27 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                             || false,
                             move || {
                                 let now = localtime::now();
+                                let mut checked_in = None;
                                 items.update(|list| {
                                     if let Some(it) = list.iter_mut().find(|x| x.id == item_id) {
+                                        let kind = match it.schedule {
+                                            crate::model::Schedule::Interval => "interval",
+                                            crate::model::Schedule::Daily { .. } => "daily",
+                                        };
+                                        let icon = it.icon.clone();
+                                        let was_expired = it.is_expired();
                                         it.complete(&now);
+                                        checked_in = Some((kind, icon, was_expired));
                                     }
                                 });
+                                if let Some((kind, icon, was_expired)) = checked_in {
+                                    crate::analytics::track_reminder_checked_in(
+                                        kind,
+                                        &icon,
+                                        was_expired,
+                                        "card",
+                                    );
+                                }
                                 on_save();
                                 check_pop.play(MotionPreset::Pulse);
                             },
@@ -297,13 +316,24 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                     move || item_sig.get().is_done_today(&localtime::now()),
                     move || {
                         let now = localtime::now();
-                        let mut changed = false;
+                        let mut snoozed = None;
                         items.update(|list| {
-                            if let Some(it) = list.iter_mut().find(|x| x.id == item_id) {
-                                changed = it.snooze(300, &now);
+                            if let Some(it) = list.iter_mut().find(|x| x.id == item_id)
+                                && it.snooze(SNOOZE_SECS, &now)
+                            {
+                                let kind = match it.schedule {
+                                    crate::model::Schedule::Interval => "interval",
+                                    crate::model::Schedule::Daily { .. } => "daily",
+                                };
+                                snoozed = Some((kind, it.icon.clone()));
                             }
                         });
-                        if changed {
+                        if let Some((kind, icon)) = snoozed {
+                            crate::analytics::track_reminder_snoozed(
+                                kind,
+                                &icon,
+                                SNOOZE_SECS / 60,
+                            );
                             on_save();
                         }
                     },

@@ -41,10 +41,21 @@ pub(crate) fn render_card(preset: &'static PresetReminder, app: AppCtx) -> impl 
                         ReminderItem::new_daily(name, icon, hour, minute, &now)
                     }
                 };
+                let kind_label = match preset.kind {
+                    PresetKind::Interval(_) => "interval",
+                    PresetKind::Daily(_, _) => "daily",
+                };
                 items.update(|list| {
                     ui::animate_rows();
                     insert_item_at_top(list, item);
                 });
+                let items_count = items.with(|list| list.len());
+                crate::analytics::track_preset_reminder_added(
+                    name,
+                    kind_label,
+                    icon,
+                    items_count,
+                );
                 on_save();
             }
         },

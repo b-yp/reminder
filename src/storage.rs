@@ -28,6 +28,10 @@ fn default_hotkey_enabled() -> bool {
     true
 }
 
+fn default_analytics_enabled() -> bool {
+    true
+}
+
 /// 应用程序持久化完整状态
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AppState {
@@ -46,6 +50,9 @@ pub struct AppState {
     /// 是否启用全局热键（关闭后系统不会监听该组合键）
     #[serde(default = "default_hotkey_enabled")]
     pub hotkey_enabled: bool,
+    /// 是否启用匿名使用统计（仅统计基础使用情况，可在设置中随时关闭）
+    #[serde(default = "default_analytics_enabled")]
+    pub analytics_enabled: bool,
     /// 上次的窗口摆放（NSH `WindowState::placement`，逻辑点屏幕坐标），开机恢复到同一位置；
     /// 显示器拔插后由 `set_placement` 自动贴回可见区域
     #[serde(default)]
@@ -69,6 +76,7 @@ impl Default for AppState {
             is_all_paused: false,
             hotkey: default_hotkey(),
             hotkey_enabled: true,
+            analytics_enabled: true,
             window_placement: None,
             last_saved_timestamp: current_timestamp(),
         }
@@ -226,6 +234,7 @@ pub fn persist_current(
     is_all_paused: bool,
     hotkey: &str,
     hotkey_enabled: bool,
+    analytics_enabled: bool,
     window_placement: Option<WindowPlacement>,
 ) {
     let mut state = AppState {
@@ -236,6 +245,7 @@ pub fn persist_current(
         is_all_paused,
         hotkey: crate::hotkey::normalize(hotkey),
         hotkey_enabled,
+        analytics_enabled,
         window_placement,
         last_saved_timestamp: None,
     };
@@ -333,6 +343,7 @@ mod tests {
             is_all_paused: true,
             hotkey: "mod+alt+p".to_string(),
             hotkey_enabled: false,
+            analytics_enabled: false,
             window_placement: Some(sample_placement()),
             last_saved_timestamp: current_timestamp(),
         };

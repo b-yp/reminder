@@ -65,6 +65,7 @@ pub struct AppCtx {
     pub hotkey_status: Signal<HotkeyStatus>,
     pub autostart_enabled: Signal<bool>,
     pub autostart_error: Signal<Option<String>>,
+    pub analytics_enabled: Signal<bool>,
     pub last_saved_placement: Signal<Option<WindowPlacement>>,
     pub show_add: Signal<bool>,
     pub show_settings: Signal<bool>,
@@ -111,6 +112,7 @@ impl AppCtx {
             // 开机自启以系统启动项为准：每次启动回读，用户可能在系统设置里改过
             autostart_enabled: signal(crate::autostart::is_enabled()),
             autostart_error: signal(Option::<String>::None),
+            analytics_enabled: signal(state.analytics_enabled),
             last_saved_placement: signal(state.window_placement),
             show_add: signal(false),
             show_settings: signal(false),
@@ -164,6 +166,7 @@ impl AppCtx {
             self.is_all_paused.get(),
             &self.hotkey.get(),
             self.hotkey_enabled.get(),
+            self.analytics_enabled.get(),
             win_placement,
         );
     }
@@ -307,16 +310,24 @@ impl AppCtx {
 
     /// 收起为迷你胶囊：两个抽屉都收掉，窗口跟着缩到胶囊尺寸。
     pub fn enter_mini(&self) {
+        let changed = !self.is_mini.get();
         self.due_popup.set(DuePopupState::Inactive);
         self.set_mini_view(true);
         self.save();
+        if changed {
+            crate::analytics::track_window_mode_changed(true);
+        }
     }
 
     /// 从胶囊展开为完整卡片。
     pub fn enter_full(&self) {
+        let changed = self.is_mini.get();
         self.due_popup.set(DuePopupState::Inactive);
         self.set_mini_view(false);
         self.save();
+        if changed {
+            crate::analytics::track_window_mode_changed(false);
+        }
     }
 
     /// 提醒到期且窗口处于隐藏状态时，以迷你胶囊形态临时弹出。
@@ -333,6 +344,7 @@ impl AppCtx {
             self.set_mini_view(true);
         }
         let win = self.window_ref();
+        crate::analytics::mark_due_popup_visibility();
         win.show();
         win.focus();
     }
@@ -344,6 +356,7 @@ impl AppCtx {
         };
         self.due_popup.set(DuePopupState::Inactive);
         if hide_window {
+            crate::analytics::mark_due_popup_visibility();
             crate::window::hide_to_tray(&self.window_ref());
         }
         if restore_full {
@@ -355,18 +368,25 @@ impl AppCtx {
     /// 则自动收起回托盘并恢复原本形态。
     pub fn complete_mini_item(&self, idx: usize) {
         let now = crate::localtime::now();
-        let mut completed = false;
+        let mut checked_in = None;
         let mut has_remaining_expired = false;
         self.items.update(|list| {
             if idx < list.len() {
+                let kind = match list[idx].schedule {
+                    crate::model::Schedule::Interval => "interval",
+                    crate::model::Schedule::Daily { .. } => "daily",
+                };
+                let icon = list[idx].icon.clone();
+                let was_expired = list[idx].is_expired();
                 list[idx].complete(&now);
-                completed = true;
+                checked_in = Some((kind, icon, was_expired));
                 has_remaining_expired = list.iter().any(|it| it.is_expired() && !it.is_paused);
             }
         });
-        if !completed {
+        let Some((kind, icon, was_expired)) = checked_in else {
             return;
-        }
+        };
+        crate::analytics::track_reminder_checked_in(kind, &icon, was_expired, "mini");
         if !has_remaining_expired && matches!(self.due_popup.get(), DuePopupState::Active { .. }) {
             self.dismiss_due_popup(true);
         }

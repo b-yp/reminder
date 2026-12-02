@@ -1,5 +1,6 @@
 //! 偏好设置抽屉：外观主题、窗口不透明度、全局热键、开机自启、应用更新。
 
+mod analytics_setting;
 mod autostart_setting;
 mod hotkey_setting;
 mod update_setting;
@@ -201,7 +202,17 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                     .border_t_1()
                     .border_color(move || theme().border),
             )
-            // 5. 应用更新：当前版本、检查 / 下载新版本，退出应用时替换
+            // 5. 匿名使用统计：可随时关闭，不上传任何用户输入的提醒标题
+            .child(analytics_setting::render(app))
+            // 细分割线
+            .child(
+                view()
+                    .w_full()
+                    .my(px(space::HAIR))
+                    .border_t_1()
+                    .border_color(move || theme().border),
+            )
+            // 6. 应用更新：当前版本、检查 / 下载新版本，退出应用时替换
             .child(update_setting::render(app)),
     )
 }
