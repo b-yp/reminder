@@ -8,6 +8,7 @@ use nsh_base::{SliderValue, collapsible, slider, theme};
 use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
+use crate::i18n::{Locale, strings};
 use crate::icons;
 use crate::theme_mode::{ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_STRONG, ThemeMode};
 use crate::ui;
@@ -20,6 +21,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         show_settings: show,
         opacity,
         theme_mode,
+        locale,
         ..
     } = app;
     collapsible().open(show).reveal(true).content(
@@ -58,7 +60,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         ACCENT_GOLD_STRONG,
                                     ))
                                     .child(
-                                        text("外观主题")
+                                        text(move || strings(locale.get()).appearance)
                                             .text_size(px(font::TITLE))
                                             .text_color(move || theme().foreground),
                                     ),
@@ -70,7 +72,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                     .rounded(px(radius::MD))
                                     .bg(ACCENT_GOLD_BG)
                                     .child(
-                                        text(move || theme_mode.get().label())
+                                        text(move || theme_mode.get().label(locale.get()))
                                             .text_size(px(font::CAPTION))
                                             .text_color(ACCENT_GOLD_STRONG),
                                     ),
@@ -78,15 +80,15 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                     )
                     .child(ui::choice_group(
                         [
-                            (ThemeMode::Light, "浅色模式", icons::ICON_SUN),
-                            (ThemeMode::Dark, "深色模式", icons::ICON_MOON),
-                            (ThemeMode::System, "跟随系统", icons::ICON_LAPTOP),
+                            (ThemeMode::Light, icons::ICON_SUN),
+                            (ThemeMode::Dark, icons::ICON_MOON),
+                            (ThemeMode::System, icons::ICON_LAPTOP),
                         ]
                         .into_iter()
-                        .map(|(mode, label, icon)| {
+                        .map(|(mode, icon)| {
                             // 三选一，底座 nsh/base 的 toggle_group + toggle
                             ui::segment_toggle(
-                                label,
+                                move || mode.label(locale.get()),
                                 icon,
                                 move || theme_mode.get() == mode,
                                 move |next: bool| {
@@ -96,6 +98,71 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 },
                             )
                         }),
+                    )),
+            )
+            // 细分割线
+            .child(
+                view()
+                    .w_full()
+                    .my(px(space::HAIR))
+                    .border_t_1()
+                    .border_color(move || theme().border),
+            )
+            // 2. 界面语言切换区 (简体中文 / English / 跟随系统)
+            .child(
+                view()
+                    .test_id("language-setting")
+                    .flex_col()
+                    .gap(px(space::TIGHT))
+                    .child(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(space::SNUG))
+                                    .child(icons::icon_svg(
+                                        icons::ICON_GLOBE,
+                                        12.0,
+                                        ACCENT_GOLD_STRONG,
+                                    ))
+                                    .child(
+                                        text(move || strings(locale.get()).language)
+                                            .text_size(px(font::TITLE))
+                                            .text_color(move || theme().foreground),
+                                    ),
+                            )
+                            .child(
+                                view()
+                                    .px(px(6.0))
+                                    .py(px(2.0))
+                                    .rounded(px(radius::MD))
+                                    .bg(ACCENT_GOLD_BG)
+                                    .child(
+                                        text(move || locale.get().badge_label(locale.get()))
+                                            .text_size(px(font::CAPTION))
+                                            .text_color(ACCENT_GOLD_STRONG),
+                                    ),
+                            ),
+                    )
+                    .child(ui::choice_group(
+                        [Locale::ZhCn, Locale::En, Locale::System]
+                            .into_iter()
+                            .map(|opt| {
+                                ui::segment_toggle(
+                                    move || opt.badge_label(locale.get()),
+                                    icons::ICON_GLOBE,
+                                    move || locale.get() == opt,
+                                    move |next: bool| {
+                                        if next {
+                                            locale.set(opt);
+                                        }
+                                    },
+                                )
+                            }),
                     )),
             )
             // 细分割线
@@ -127,7 +194,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         ACCENT_GOLD_STRONG,
                                     ))
                                     .child(
-                                        text("窗口不透明度")
+                                        text(move || strings(locale.get()).opacity)
                                             .text_size(px(font::TITLE))
                                             .text_color(move || theme().foreground),
                                     ),
@@ -157,7 +224,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 .on_change(move |v: &SliderValue| {
                                     opacity.set(clamp_opacity((v.start() / 100.0) as f32));
                                 })
-                                .accessibility_label("窗口不透明度")
+                                .accessibility_label(strings(locale.get_untracked()).opacity)
                                 .track_style(|s| s.w_full().h(px(20.0)).justify_center())
                                 .indicator_style(move |s| {
                                     s.h(px(4.0)).rounded_full().bg(theme().muted)
@@ -204,4 +271,44 @@ pub fn render(app: AppCtx) -> impl IntoElement {
             // 5. 应用更新：当前版本、检查 / 下载新版本，退出应用时替换
             .child(update_setting::render(app)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::AppState;
+    use nsh_engine::{EngineConfig, Points, Root, Size};
+    use nsh_testing::Headless;
+
+    #[component]
+    fn SettingsHost() -> impl IntoElement {
+        let app = AppCtx::new(AppState {
+            locale: Locale::ZhCn,
+            ..Default::default()
+        });
+        app.show_settings.set(true);
+        view()
+            .w(px(320.0))
+            .h(px(640.0))
+            .child(crate::views::card::render(app))
+    }
+
+    #[test]
+    fn language_switch_updates_ui_live() {
+        let config = EngineConfig {
+            viewport: Size::new(Points(320.0), Points(640.0)),
+            ..EngineConfig::new(Root::of::<SettingsHost>())
+        };
+        let mut app = Headless::start(config).expect("Headless started");
+        app.wait_for("界面语言").unwrap();
+        assert!(app.screen().shows("外观主题"));
+        assert!(app.screen().shows("reminder 提醒"));
+
+        // 切换到 English：顶栏、底栏与设置抽屉应立即刷新为英文
+        app.press("English").unwrap();
+        app.wait_for("Language").unwrap();
+        assert!(app.screen().shows("Appearance"));
+        assert!(app.screen().shows("Launch at Login"));
+        assert!(app.screen().shows("Updates"));
+    }
 }

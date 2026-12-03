@@ -6,12 +6,14 @@ use nsh_core::prelude::*;
 
 use super::focus::focus_ring;
 use super::tokens::{font, motion, radius, size};
+use crate::i18n::{Locale, strings};
 use crate::icons;
 
 /// 提醒行右侧的「⋯」菜单：延后 5 分钟、设为/取消常用、删除。
 ///
 /// 删除只负责把意图交回页面（`on_delete`），触发底部带撤销倒计时的 Toast 浮层。
 pub fn row_menu(
+    locale: Signal<Locale>,
     snooze_disabled: impl Fn() -> bool + Copy + 'static,
     is_favorite: impl Fn() -> bool + Copy + 'static,
     on_snooze: impl Fn() + 'static,
@@ -30,7 +32,7 @@ pub fn row_menu(
         })
         .trigger(
             button()
-                .accessibility_label("更多操作")
+                .accessibility_label(strings(locale.get_untracked()).more_actions)
                 .w(px(size::CONTROL_MD))
                 .h(px(size::CONTROL_MD))
                 .rounded(px(radius::LG))
@@ -51,18 +53,30 @@ pub fn row_menu(
                 })),
         )
         .child(item(
-            || "延后 5 分钟",
+            move || strings(locale.get()).snooze_5m,
             false,
             snooze_disabled,
             move || on_snooze(),
         ))
         .child(item(
-            move || if is_favorite() { "取消常用" } else { "设为常用" },
+            move || {
+                let s = strings(locale.get());
+                if is_favorite() {
+                    s.remove_favorite
+                } else {
+                    s.add_favorite
+                }
+            },
             false,
             || false,
             move || on_toggle_favorite(),
         ))
-        .child(item(|| "删除提醒", true, || false, move || on_delete()))
+        .child(item(
+            move || strings(locale.get()).delete_reminder,
+            true,
+            || false,
+            move || on_delete(),
+        ))
 }
 
 /// 一个菜单项：`destructive` 决定文字色，`disabled` 跟随状态。
@@ -103,10 +117,11 @@ mod tests {
 
     #[component]
     fn MenuHost() -> impl IntoElement {
+        let locale = signal(Locale::ZhCn);
         view()
             .w(px(320.0))
             .h(px(200.0))
-            .child(row_menu(|| false, || false, || {}, || {}, || {}))
+            .child(row_menu(locale, || false, || false, || {}, || {}, || {}))
     }
 
     #[test]

@@ -8,6 +8,7 @@ use crate::app::AppCtx;
 use crate::constants::{
     DRAFT_HOUR, DRAFT_ICON, DRAFT_MINS, DRAFT_MINUTE, ICON_CHOICES_FOCUS, ICON_CHOICES_LIFE,
 };
+use crate::i18n::{icon_label, strings};
 use crate::icons;
 use crate::localtime;
 use crate::model::{FavoriteTemplate, ReminderItem, Schedule, insert_item_at_top};
@@ -100,6 +101,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         show_add: show,
         add_reset,
         items,
+        locale,
         ..
     } = app;
     let on_save = move || app.save();
@@ -127,15 +129,17 @@ pub fn render(app: AppCtx) -> impl IntoElement {
             .gap(px(space::SNUG))
             // 顶部分段选择：【新增提醒】与【常用】
             .child(ui::choice_group(
-                [
-                    (false, "新增提醒", icons::ICON_EDIT),
-                    (true, "常用", icons::ICON_STAR),
-                ]
-                .into_iter()
-                .map(|(is_favorites, label, icon)| {
+                [false, true].into_iter().map(|is_favorites| {
                     ui::segment_toggle(
-                        label,
-                        icon,
+                        move || {
+                            let s = strings(locale.get());
+                            if is_favorites { s.tab_favorites } else { s.tab_new }
+                        },
+                        if is_favorites {
+                            icons::ICON_STAR
+                        } else {
+                            icons::ICON_EDIT
+                        },
                         move || draft.tab_favorites.get() == is_favorites,
                         move |next: bool| {
                             if next {
@@ -166,15 +170,15 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 .flex_col()
                                 .gap(px(3.0))
                                 .child(
-                                    text("提醒事项名称")
+                                    text(move || strings(locale.get()).field_name)
                                         .text_size(px(font::LABEL))
                                         .text_color(move || theme().muted_foreground),
                                 )
                                 .child(
                                     view().w_full().child(ui::text_field(
-                                        "提醒事项名称",
+                                        move || strings(locale.get()).field_name,
                                         "custom-name",
-                                        "如：站姿切换、滴眼药水、工位通风",
+                                        move || strings(locale.get()).field_name_placeholder,
                                         move || draft.name.get(),
                                         move |text: &str| {
                                             draft.name.set(text.to_string());
@@ -194,7 +198,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         .items_center()
                                         .justify_between()
                                         .child(
-                                            text("提醒方式")
+                                            text(move || strings(locale.get()).field_schedule)
                                                 .text_size(px(font::LABEL))
                                                 .text_color(move || theme().muted_foreground),
                                         )
@@ -206,13 +210,13 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                                 .child(schedule_mode_button(
                                                     draft.daily,
                                                     false,
-                                                    "循环周期",
+                                                    move || strings(locale.get()).mode_interval,
                                                     "schedule-mode-interval",
                                                 ))
                                                 .child(schedule_mode_button(
                                                     draft.daily,
                                                     true,
-                                                    "每天定点",
+                                                    move || strings(locale.get()).mode_daily,
                                                     "schedule-mode-daily",
                                                 )),
                                         ),
@@ -222,6 +226,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         move || draft.daily.get(),
                                         move || {
                                             render_daily_fields(
+                                                locale,
                                                 draft.hour,
                                                 draft.minute,
                                                 draft.error,
@@ -229,7 +234,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         },
                                     )
                                     .otherwise(move || {
-                                        render_interval_fields(draft.mins, draft.error)
+                                        render_interval_fields(locale, draft.mins, draft.error)
                                     }),
                                 ),
                         )
@@ -239,17 +244,17 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 .flex_col()
                                 .gap(px(3.0))
                                 .child(
-                                    text("图标主题")
+                                    text(move || strings(locale.get()).field_icon)
                                         .text_size(px(font::LABEL))
                                         .text_color(move || theme().muted_foreground),
                                 )
                                 // 16 个图标 = 一个 toggle 组，两排铺开
                                 .child(ui::choice_grid([
                                     view().flex_row().items_center().justify_between().children(
-                                        ICON_CHOICES_LIFE.iter().copied().map(|(ic, label)| {
+                                        ICON_CHOICES_LIFE.iter().copied().map(|(ic, _)| {
                                             ui::icon_choice(
                                                 ic,
-                                                label,
+                                                move || icon_label(locale.get(), ic),
                                                 move || draft.icon.get() == ic,
                                                 move |next: bool| {
                                                     if next {
@@ -260,10 +265,10 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         }),
                                     ),
                                     view().flex_row().items_center().justify_between().children(
-                                        ICON_CHOICES_FOCUS.iter().copied().map(|(ic, label)| {
+                                        ICON_CHOICES_FOCUS.iter().copied().map(|(ic, _)| {
                                             ui::icon_choice(
                                                 ic,
-                                                label,
+                                                move || icon_label(locale.get(), ic),
                                                 move || draft.icon.get() == ic,
                                                 move |next: bool| {
                                                     if next {
@@ -282,14 +287,14 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 .items_center()
                                 .justify_between()
                                 .child(
-                                    text("同时存为常用")
+                                    text(move || strings(locale.get()).save_as_favorite)
                                         .text_size(px(font::LABEL))
                                         .text_color(move || theme().muted_foreground),
                                 )
                                 .child(ui::setting_switch(
                                     draft.save_favorite,
                                     false,
-                                    "同时存为常用",
+                                    move || strings(locale.get()).save_as_favorite,
                                     move |next| draft.save_favorite.set(next),
                                 )),
                         )
@@ -310,16 +315,21 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 .items_center()
                                 .justify_between()
                                 .pt(px(2.0))
-                                .child(ui::text_button("收起", false, move || {
-                                    show.set(false);
-                                }))
+                                .child(ui::text_button(
+                                    move || strings(locale.get()).collapse,
+                                    false,
+                                    move || {
+                                        show.set(false);
+                                    },
+                                ))
                                 .child(view().test_id("custom-submit").child(ui::text_button(
-                                    "开启提醒",
+                                    move || strings(locale.get()).submit_add,
                                     true,
                                     move || {
+                                        let s = strings(locale.get_untracked());
                                         let name = draft.name.get().trim().to_string();
                                         if name.is_empty() {
-                                            draft.error.set(Some("请输入名称".to_string()));
+                                            draft.error.set(Some(s.err_empty_name.to_string()));
                                             return;
                                         }
                                         // 按当前模式解析出计时方式
@@ -329,7 +339,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                                 Ok(hour) if hour <= 23 => hour,
                                                 _ => {
                                                     draft.error.set(Some(
-                                                        "小时需在 0-23 之间".to_string(),
+                                                        s.err_hour_range.to_string(),
                                                     ));
                                                     return;
                                                 }
@@ -339,7 +349,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                                     Ok(minute) if minute <= 59 => minute,
                                                     _ => {
                                                         draft.error.set(Some(
-                                                            "分钟需在 0-59 之间".to_string(),
+                                                            s.err_minute_range.to_string(),
                                                         ));
                                                         return;
                                                     }
@@ -351,21 +361,21 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                                 Ok(mins) if mins > 0 => mins,
                                                 _ => {
                                                     draft.error.set(Some(
-                                                        "请输入有效分钟数(≥1)".to_string(),
+                                                        s.err_invalid_mins.to_string(),
                                                     ));
                                                     return;
                                                 }
                                             };
                                             if mins > 1440 {
                                                 draft.error.set(Some(
-                                                    "时长上限为 1440 分钟 (24小时)".to_string(),
+                                                    s.err_max_mins.to_string(),
                                                 ));
                                                 return;
                                             }
                                             (Schedule::Interval, mins)
                                         };
                                         if items.with(|list| list.iter().any(|x| x.name == name)) {
-                                            draft.error.set(Some("该提醒已在列表中".to_string()));
+                                            draft.error.set(Some(s.err_duplicate_name.to_string()));
                                             return;
                                         }
                                         let now = localtime::now();
@@ -419,5 +429,41 @@ mod tests {
     fn test_input_element() {
         use nsh_core::element::input;
         let _ = input().placeholder("测试输入");
+    }
+
+    #[test]
+    fn placeholder_updates_when_locale_changes() {
+        use crate::app::AppCtx;
+        use crate::i18n::{Locale, strings};
+        use crate::storage::AppState;
+        use nsh_core::prelude::*;
+        use nsh_engine::{EngineConfig, Points, Root, Size};
+        use nsh_testing::Headless;
+
+        #[component]
+        fn AddDrawerHost() -> impl IntoElement {
+            let app = AppCtx::new(AppState {
+                locale: Locale::ZhCn,
+                ..Default::default()
+            });
+            app.show_add.set(true);
+            view()
+                .w(px(320.0))
+                .h(px(640.0))
+                .child(super::render(app))
+                .child(nsh_base::button().on_press(move || app.locale.set(Locale::En)).child(text("SwitchToEn")))
+        }
+
+        let config = EngineConfig {
+            viewport: Size::new(Points(320.0), Points(640.0)),
+            ..EngineConfig::new(Root::of::<AddDrawerHost>())
+        };
+        let mut app = Headless::start(config).expect("Headless started");
+        app.wait_for(strings(Locale::ZhCn).field_name_placeholder)
+            .unwrap();
+
+        app.press("SwitchToEn").unwrap();
+        app.wait_for(strings(Locale::En).field_name_placeholder)
+            .unwrap();
     }
 }

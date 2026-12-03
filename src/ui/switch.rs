@@ -23,13 +23,13 @@ const TRAVEL: f32 = TRACK_W - TRACK_H;
 pub fn setting_switch(
     checked: Signal<bool>,
     disabled: bool,
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     on_change: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
     switch()
         .checked(checked)
         .disabled(disabled)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .focus_visible(focus_ring)
         .on_change(move |next: &bool| on_change(*next))
         .track_style(move |s| {

@@ -5,6 +5,7 @@ use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
 use crate::hotkey;
+use crate::i18n::{self, Locale};
 use crate::icons;
 use crate::localtime;
 use crate::model::ReminderItem;
@@ -12,17 +13,17 @@ use crate::theme_mode::ACCENT_GOLD_STRONG;
 use crate::ui::tokens::{font, space};
 
 /// 底部统计文案：只汇总各提醒「今天」的完成次数，历史累计不进入底栏
-fn footer_summary(items: &[ReminderItem], now: &localtime::LocalNow) -> String {
+fn footer_summary_in(items: &[ReminderItem], now: &localtime::LocalNow, locale: Locale) -> String {
     let completed_today = items.iter().fold(0_u32, |sum, item| {
         sum.saturating_add(item.today_completed(now))
     });
-    format!(
-        "进行中 {} 项 · 今日打卡 {} 次",
-        items.len(),
-        completed_today
-    )
+    i18n::footer_summary(locale, items.len(), completed_today)
 }
 
+#[cfg(test)]
+fn footer_summary(items: &[ReminderItem], now: &localtime::LocalNow) -> String {
+    footer_summary_in(items, now, Locale::ZhCn)
+}
 /// 底部状态行：细线分隔 + 灰白小字今日统计 + 半透明时指示不透明度，
 /// 常态下右侧用键盘图标与键位提示全局热键（一键隐藏 / 呼出悬浮窗）
 pub fn render(app: AppCtx) -> impl IntoElement {
@@ -31,11 +32,13 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         opacity,
         hotkey,
         hotkey_enabled,
+        locale,
         ..
     } = app;
     let summary_text = computed(move || {
         let now = localtime::now();
-        items.with(|list| footer_summary(list, &now))
+        let loc = locale.get();
+        items.with(|list| footer_summary_in(list, &now, loc))
     });
 
     view()

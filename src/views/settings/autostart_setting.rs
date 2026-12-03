@@ -6,6 +6,7 @@ use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
 use crate::autostart;
+use crate::i18n::strings;
 use crate::icons;
 use crate::theme_mode::{ACCENT_DANGER_FG, ACCENT_GOLD_STRONG};
 use crate::ui;
@@ -17,6 +18,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
     let AppCtx {
         autostart_enabled,
         autostart_error,
+        locale,
         ..
     } = app;
     // 桌面（macOS / Windows / Linux）才有登录启动项；Web 与移动端整块置灰
@@ -46,7 +48,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                         .gap(px(6.0))
                         .child(icons::icon_svg(icons::ICON_POWER, 12.0, ACCENT_GOLD_STRONG))
                         .child(
-                            text("开机自启")
+                            text(move || strings(locale.get()).autostart_title)
                                 .text_size(px(font::TITLE))
                                 .text_color(move || theme().foreground),
                         ),
@@ -54,7 +56,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .child(ui::setting_switch(
                     autostart_enabled,
                     !supported,
-                    "开机自启",
+                    move || strings(locale.get()).autostart_title,
                     move |next| match autostart::set_enabled(next) {
                         Ok(()) => {
                             autostart_error.set(None);
@@ -77,7 +79,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .gap(px(6.0))
                 .child(
                     text(move || {
-                        autostart::hint(current_state(), autostart_error.get().as_deref())
+                        autostart::hint(current_state(), autostart_error.get().as_deref(), locale.get())
                     })
                     .text_size(px(font::CAPTION))
                     .text_color(move || {
@@ -94,7 +96,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                         autostart::AutostartState::Failed => ui::BadgeTone::Danger,
                         _ => ui::BadgeTone::Muted,
                     },
-                    move || current_state().label(),
+                    move || current_state().label(locale.get()),
                 )),
         )
 }

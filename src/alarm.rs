@@ -7,10 +7,11 @@ use nsh_core::element::desktop;
 #[cfg(target_os = "windows")]
 use nsh_platform_windows as platform;
 
+use crate::i18n::{Locale, alarm_body, alarm_daily_label, strings};
 use crate::model::ReminderItem;
 
 /// 触发倒计时到期提醒（声音、系统原生通知、窗口置顶唤起）
-pub fn trigger_reminder_alarm(item_name: &str, window: &desktop::WindowRef) {
+pub fn trigger_reminder_alarm(item_name: &str, window: &desktop::WindowRef, locale: Locale) {
     // 1. 窗口唤起置顶：确保用户即使在打游戏或全屏工作也能看到悬浮挂件
     window.show();
     window.focus();
@@ -30,20 +31,21 @@ pub fn trigger_reminder_alarm(item_name: &str, window: &desktop::WindowRef) {
     }
 
     // 3. 发送跨平台系统原生通知 (Windows Toast / macOS Notification / Linux D-Bus)
-    let name = item_name.to_string();
+    let summary = strings(locale).alarm_summary;
+    let body = alarm_body(locale, item_name);
     std::thread::spawn(move || {
         let _ = notify_rust::Notification::new()
-            .summary("reminder 定时提醒")
-            .body(&format!("{} 到时间啦！请及时打卡或推迟。", name))
+            .summary(summary)
+            .body(&body)
             .timeout(notify_rust::Timeout::Milliseconds(6000))
             .show();
     });
 }
 
 /// 提醒文案：定点提醒带上「每天 12:00」，让人一眼知道是哪一次到点
-pub(crate) fn alarm_label(item: &ReminderItem) -> String {
+pub(crate) fn alarm_label(item: &ReminderItem, locale: Locale) -> String {
     if item.is_daily() {
-        format!("{}（每天 {}）", item.name, item.format_interval())
+        alarm_daily_label(locale, &item.name, &item.format_interval())
     } else {
         item.name.clone()
     }

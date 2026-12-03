@@ -21,6 +21,7 @@ pub fn install(app: AppCtx) {
     install_close_handler(app);
     install_reopen_handler(app);
     install_theme_effect(app);
+    install_locale_effect(app);
     install_opacity_effect(app);
     install_hotkey_effect(app);
     install_tick(app);
@@ -37,13 +38,15 @@ fn install_tray(app: AppCtx) {
     });
     effect(move || {
         let visible = window_visible.get();
+        let locale = app.locale.get();
+        let s = crate::i18n::strings(locale);
         desktop::set_tray(Some(
             desktop::tray()
                 .icon(LOGO)
-                .tooltip("reminder 提醒 · 点击显示窗口")
+                .tooltip(s.tray_tooltip)
                 .menu([
-                    desktop::MenuItem::new(crate::window::tray_window_label(visible)).on_select(
-                        move || {
+                    desktop::MenuItem::new(crate::window::tray_window_label(visible, locale))
+                        .on_select(move || {
                             let win = app.window_ref();
                             if visible {
                                 app.dismiss_due_popup(false);
@@ -53,10 +56,9 @@ fn install_tray(app: AppCtx) {
                                 app.dismiss_due_popup(false);
                                 crate::window::show_window(&win);
                             }
-                        },
-                    ),
+                        }),
                     desktop::MenuItem::separator(),
-                    desktop::MenuItem::new(crate::window::TRAY_EXIT_LABEL).on_select(move || {
+                    desktop::MenuItem::new(s.tray_quit).on_select(move || {
                         app.save();
                         desktop::quit();
                     }),
@@ -95,6 +97,19 @@ fn install_theme_effect(app: AppCtx) {
         nsh_core::element::set_color_scheme(mode.to_appearance());
         if !theme_initialized.get() {
             theme_initialized.replace(true);
+        } else {
+            app.save();
+        }
+    });
+}
+
+/// 语言偏好持久化：切换语言后立即保存。
+fn install_locale_effect(app: AppCtx) {
+    let locale_initialized = stored(false);
+    effect(move || {
+        let _ = app.locale.get();
+        if !locale_initialized.get() {
+            locale_initialized.replace(true);
         } else {
             app.save();
         }
@@ -189,8 +204,9 @@ fn install_tick(app: AppCtx) {
                 if is_definitely_hidden {
                     app.show_due_popup();
                 }
+                let locale = app.locale.get_untracked();
                 for item in newly_expired {
-                    trigger_reminder_alarm(&alarm_label(&item), &app.window_ref());
+                    trigger_reminder_alarm(&alarm_label(&item, locale), &app.window_ref(), locale);
                 }
             }
         }

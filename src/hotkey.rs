@@ -34,24 +34,26 @@ pub enum HotkeyStatus {
 
 impl HotkeyStatus {
     /// 状态徽章文字
-    pub fn label(self) -> &'static str {
+    pub fn label(self, locale: crate::i18n::Locale) -> &'static str {
+        let s = crate::i18n::strings(locale);
         match self {
-            HotkeyStatus::Pending => "检测中",
-            HotkeyStatus::Active => "已生效",
-            HotkeyStatus::Taken => "被占用",
-            HotkeyStatus::Disabled => "已关闭",
-            HotkeyStatus::Unsupported => "不可用",
+            HotkeyStatus::Pending => s.hotkey_pending,
+            HotkeyStatus::Active => s.hotkey_active,
+            HotkeyStatus::Taken => s.hotkey_taken,
+            HotkeyStatus::Disabled => s.hotkey_disabled,
+            HotkeyStatus::Unsupported => s.hotkey_unsupported,
         }
     }
 
     /// 状态下面的说明文字
-    pub fn hint(self) -> &'static str {
+    pub fn hint(self, locale: crate::i18n::Locale) -> &'static str {
+        let s = crate::i18n::strings(locale);
         match self {
-            HotkeyStatus::Pending => "正在向系统注册全局热键…",
-            HotkeyStatus::Active => "任意应用中按下即可隐藏 / 呼出悬浮窗",
-            HotkeyStatus::Taken => "该组合键已被占用，换一组试试",
-            HotkeyStatus::Disabled => "已关闭，悬浮窗保持常显",
-            HotkeyStatus::Unsupported => "当前平台不支持全局热键",
+            HotkeyStatus::Pending => s.hotkey_hint_pending,
+            HotkeyStatus::Active => s.hotkey_hint_active,
+            HotkeyStatus::Taken => s.hotkey_hint_taken,
+            HotkeyStatus::Disabled => s.hotkey_hint_disabled,
+            HotkeyStatus::Unsupported => s.hotkey_hint_unsupported,
         }
     }
 
@@ -286,15 +288,17 @@ mod tests {
 
     #[test]
     fn statuses_explain_themselves() {
-        for status in [
-            HotkeyStatus::Pending,
-            HotkeyStatus::Active,
-            HotkeyStatus::Taken,
-            HotkeyStatus::Disabled,
-            HotkeyStatus::Unsupported,
-        ] {
-            assert!(!status.label().is_empty());
-            assert!(!status.hint().is_empty());
+        for locale in [crate::i18n::Locale::ZhCn, crate::i18n::Locale::En] {
+            for status in [
+                HotkeyStatus::Pending,
+                HotkeyStatus::Active,
+                HotkeyStatus::Taken,
+                HotkeyStatus::Disabled,
+                HotkeyStatus::Unsupported,
+            ] {
+                assert!(!status.label(locale).is_empty());
+                assert!(!status.hint(locale).is_empty());
+            }
         }
         assert!(HotkeyStatus::Taken.is_error());
         assert!(!HotkeyStatus::Active.is_error());

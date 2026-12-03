@@ -9,6 +9,9 @@ use nsh_core::element::AdaptiveColor;
 use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
+use crate::i18n::{
+    Locale, strings, update_available_hint, update_downloading_hint, update_ready_hint,
+};
 use crate::icons;
 use crate::theme_mode::{ACCENT_DANGER_FG, ACCENT_GOLD_STRONG};
 use crate::ui;
@@ -25,48 +28,55 @@ fn tone(status: &Status) -> ui::BadgeTone {
 }
 
 /// 状态徽章的短标签
-fn badge(status: &Status) -> &'static str {
+fn badge_in(status: &Status, locale: Locale) -> &'static str {
+    let s = strings(locale);
     match status {
-        Status::Unavailable => "不可用",
-        Status::Idle => "未检查",
-        Status::Checking => "检查中",
-        Status::UpToDate => "已是最新",
-        Status::Available(_) => "有新版本",
-        Status::Downloading { .. } => "下载中",
-        Status::Ready { .. } => "待更新",
-        Status::Installing => "更新中",
-        Status::Failed(_) => "失败",
+        Status::Unavailable => s.update_badge_unavailable,
+        Status::Idle => s.update_badge_idle,
+        Status::Checking => s.update_badge_checking,
+        Status::UpToDate => s.update_badge_up_to_date,
+        Status::Available(_) => s.update_badge_available,
+        Status::Downloading { .. } => s.update_badge_downloading,
+        Status::Ready { .. } => s.update_badge_ready,
+        Status::Installing => s.update_badge_installing,
+        Status::Failed(_) => s.update_badge_failed,
     }
 }
 
 /// 说明行：一句话解释这一档在做什么、下一步会怎样
-fn hint(status: &Status) -> String {
+fn hint_in(status: &Status, locale: Locale) -> String {
+    let s = strings(locale);
     match status {
-        Status::Unavailable => "开发运行，没有可替换的安装".to_owned(),
-        Status::Idle => "退出 reminder 时自动安装新版本".to_owned(),
-        Status::Checking => "正在检查新版本…".to_owned(),
-        Status::UpToDate => "已经是最新版本".to_owned(),
+        Status::Unavailable => s.update_hint_unavailable.to_owned(),
+        Status::Idle => s.update_hint_idle.to_owned(),
+        Status::Checking => s.update_hint_checking.to_owned(),
+        Status::UpToDate => s.update_hint_up_to_date.to_owned(),
         // 装不进去的目录不画下载按钮，直接给下载页
-        Status::Available(found) if !found.can_install => "应用目录不可写，请下载后手动替换".to_owned(),
-        Status::Available(found) => match found.size_label() {
-            Some(size) => format!("新版本 {} · 约 {size}", found.version),
-            None => format!("新版本 {}", found.version),
-        },
+        Status::Available(found) if !found.can_install => s.update_hint_locked.to_owned(),
+        Status::Available(found) => {
+            update_available_hint(locale, &found.version, found.size_label().as_deref())
+        }
         Status::Downloading {
             received, total, ..
-        } => match total {
-            Some(total) => format!(
-                "下载中 {:.0}% · {} / {}",
-                status.progress() * 100.0,
-                updater::bytes_label(*received),
-                updater::bytes_label(*total)
-            ),
-            None => format!("已下载 {}", updater::bytes_label(*received)),
-        },
-        Status::Ready { version } => format!("已下载 {version} · 重启生效，或下次退出时自动安装"),
-        Status::Installing => "正在替换应用，马上重启…".to_owned(),
+        } => {
+            let rec = updater::bytes_label(*received);
+            let tot = total.map(updater::bytes_label);
+            update_downloading_hint(locale, status.progress() * 100.0, &rec, tot.as_deref())
+        }
+        Status::Ready { version } => update_ready_hint(locale, version),
+        Status::Installing => s.update_hint_installing.to_owned(),
         Status::Failed(message) => message.clone(),
     }
+}
+
+#[cfg(test)]
+fn badge(status: &Status) -> &'static str {
+    badge_in(status, Locale::ZhCn)
+}
+
+#[cfg(test)]
+fn hint(status: &Status) -> String {
+    hint_in(status, Locale::ZhCn)
 }
 
 /// 有新版本时，更新说明里第一句有用的话（没有说明就不占这一行）
@@ -104,11 +114,12 @@ pub fn render(app: AppCtx) -> impl IntoElement {
     let AppCtx {
         update,
         update_version,
+        locale,
         ..
     } = app;
     let status = computed(move || update.get());
     let version = computed(move || format!("v{}", update_version.get()));
-    let hint = computed(move || hint(&status.get()));
+    let hint = computed(move || hint_in(&status.get(), locale.get()));
     let notes = computed(move || notes(&status.get()));
     let page = computed(move || manual_url(&status.get()));
 
@@ -134,7 +145,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             ACCENT_GOLD_STRONG,
                         ))
                         .child(
-                            text("应用更新")
+                            text(move || strings(locale.get()).update_title)
                                 .text_size(px(font::TITLE))
                                 .text_color(move || theme().foreground),
                         )
@@ -151,25 +162,47 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             Status::Idle | Status::UpToDate | Status::Failed(_)
                         )
                     },
-                    move || ui::text_button("检查更新", false, move || app.check_update()),
+                    move || {
+                        ui::text_button(
+                            move || strings(locale.get()).update_check,
+                            false,
+                            move || app.check_update(),
+                        )
+                    },
                 ))
                 .child(when(
                     move || matches!(status.get(), Status::Available(found) if found.can_install),
-                    move || ui::text_button("下载更新", true, move || app.download_update()),
+                    move || {
+                        ui::text_button(
+                            move || strings(locale.get()).update_download,
+                            true,
+                            move || app.download_update(),
+                        )
+                    },
                 ))
                 .child(when(
                     move || page.get().is_some(),
                     move || {
-                        ui::text_button("打开下载页", true, move || {
-                            if let Some(url) = page.get() {
-                                open_download_page(url);
-                            }
-                        })
+                        ui::text_button(
+                            move || strings(locale.get()).update_open_page,
+                            true,
+                            move || {
+                                if let Some(url) = page.get() {
+                                    open_download_page(url);
+                                }
+                            },
+                        )
                     },
                 ))
                 .child(when(
                     move || matches!(status.get(), Status::Ready { .. }),
-                    move || ui::text_button("重启并更新", true, move || app.restart_and_update()),
+                    move || {
+                        ui::text_button(
+                            move || strings(locale.get()).update_restart,
+                            true,
+                            move || app.restart_and_update(),
+                        )
+                    },
                 )),
         )
         // 2. 状态行：徽章 + 一句话说明（失败的说明用警示色）
@@ -180,7 +213,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .gap(px(6.0))
                 .child(ui::status_badge(
                     move || tone(&status.get()),
-                    move || badge(&status.get()),
+                    move || badge_in(&status.get(), locale.get()),
                 ))
                 .child(
                     view().flex_1().child(

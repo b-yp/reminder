@@ -270,15 +270,13 @@ pub(crate) fn show_window(window: &desktop::WindowRef) {
     window.focus();
 }
 
-/// 托盘菜单里的退出项：只写「退出」；退出后进程结束，提醒自然停止。
-pub(crate) const TRAY_EXIT_LABEL: &str = "退出";
-
 /// 托盘菜单第一项跟随窗口可见性：看得见就给「隐藏窗口」，看不见就给「显示窗口」。
-pub(crate) fn tray_window_label(visible: bool) -> &'static str {
+pub(crate) fn tray_window_label(visible: bool, locale: crate::i18n::Locale) -> &'static str {
+    let s = crate::i18n::strings(locale);
     if visible {
-        "隐藏窗口"
+        s.tray_hide
     } else {
-        "显示窗口"
+        s.tray_show
     }
 }
 
@@ -311,12 +309,21 @@ mod tests {
 
     #[test]
     fn tray_window_label_follows_visibility() {
-        assert_eq!(tray_window_label(true), "隐藏窗口");
-        assert_eq!(tray_window_label(false), "显示窗口");
-    }
-
-    #[test]
-    fn tray_exit_label_is_just_quit() {
-        assert_eq!(TRAY_EXIT_LABEL, "退出");
+        assert_eq!(
+            tray_window_label(true, crate::i18n::Locale::ZhCn),
+            "隐藏窗口"
+        );
+        assert_eq!(
+            tray_window_label(false, crate::i18n::Locale::ZhCn),
+            "显示窗口"
+        );
+        assert_eq!(
+            tray_window_label(true, crate::i18n::Locale::En),
+            "Hide Window"
+        );
+        assert_eq!(
+            tray_window_label(false, crate::i18n::Locale::En),
+            "Show Window"
+        );
     }
 }

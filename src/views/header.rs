@@ -6,6 +6,7 @@ use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
 use crate::constants::LOGO;
+use crate::i18n::strings;
 use crate::icons;
 use crate::theme_mode::{ACCENT_GOLD, ACCENT_GOLD_STRONG};
 use crate::ui;
@@ -23,6 +24,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         show_add,
         show_settings,
         update,
+        locale,
         ..
     } = app;
     let on_enter_mini = move || app.enter_mini();
@@ -45,7 +47,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                     image(LOGO).size(px(22.0)).rounded(px(radius::LG)),
                 )
                 .child(
-                    text("reminder 提醒")
+                    text(move || strings(locale.get()).app_title)
                         .text_size(px(font::TITLE))
                         .text_color(move || theme().foreground),
                 ),
@@ -62,7 +64,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                     view()
                         .test_id("add-toggle")
                         .child(ui::icon_button(
-                            "新建提醒",
+                            move || strings(locale.get()).add_reminder,
                             ui::IconTone::Ghost,
                             move || show_add.get(),
                             || false,
@@ -79,13 +81,15 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 },
                             ),
                         ))
-                        .tooltip(ui::tooltip_bubble("新建提醒")),
+                        .tooltip(ui::tooltip_bubble(move || {
+                            strings(locale.get()).add_reminder
+                        })),
                 )
                 // 暂停 / 播放全部
                 .child(
                     view()
                         .child(ui::icon_button(
-                            "暂停或恢复全部提醒",
+                            move || strings(locale.get()).pause_or_resume_all,
                             ui::IconTone::Ghost,
                             move || is_all_paused.get(),
                             || false,
@@ -104,10 +108,11 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             }),
                         ))
                         .tooltip(ui::dynamic_tooltip_bubble(move || {
+                            let s = strings(locale.get());
                             if is_all_paused.get() {
-                                "恢复全部提醒"
+                                s.resume_all
                             } else {
-                                "暂停全部提醒"
+                                s.pause_all
                             }
                         })),
                 )
@@ -117,7 +122,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                         .test_id("settings-toggle")
                         .relative()
                         .child(ui::icon_button(
-                            "偏好设置",
+                            move || strings(locale.get()).settings,
                             ui::IconTone::Ghost,
                             move || show_settings.get(),
                             || false,
@@ -151,17 +156,20 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                     .pointer_events(PointerEvents::None)
                             },
                         ))
-                        .tooltip(ui::dynamic_tooltip_bubble(move || match update.get() {
-                            UpdateStatus::Available(_) => "偏好设置 · 发现新版本",
-                            UpdateStatus::Ready { .. } => "偏好设置 · 新版本待重启",
-                            _ => "偏好设置",
+                        .tooltip(ui::dynamic_tooltip_bubble(move || {
+                            let s = strings(locale.get());
+                            match update.get() {
+                                UpdateStatus::Available(_) => s.settings_update_available,
+                                UpdateStatus::Ready { .. } => s.settings_update_ready,
+                                _ => s.settings,
+                            }
                         })),
                 )
                 // 收起为迷你灵动岛胶囊
                 .child(
                     view()
                         .child(ui::icon_button(
-                            "收起为迷你胶囊",
+                            move || strings(locale.get()).mini_mode,
                             ui::IconTone::Ghost,
                             || false,
                             || false,
@@ -170,14 +178,14 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 theme().muted_foreground
                             }),
                         ))
-                        .tooltip(ui::tooltip_bubble("收起为迷你胶囊")),
+                        .tooltip(ui::tooltip_bubble(move || strings(locale.get()).mini_mode)),
                 )
                 // 收进托盘（不是退出）：提醒计时与托盘图标继续运行，退出只放在托盘菜单里
                 .child(
                     view()
                         .test_id("hide-to-tray-btn")
                         .child(ui::icon_button(
-                            "收进托盘，继续提醒",
+                            move || strings(locale.get()).hide_to_tray,
                             ui::IconTone::Ghost,
                             || false,
                             || false,
@@ -187,7 +195,9 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             },
                             icons::icon_svg(icons::ICON_X, 11.0, move || theme().muted_foreground),
                         ))
-                        .tooltip(ui::tooltip_bubble("收进托盘，继续提醒")),
+                        .tooltip(ui::tooltip_bubble(move || {
+                            strings(locale.get()).hide_to_tray
+                        })),
                 ),
         )
 }

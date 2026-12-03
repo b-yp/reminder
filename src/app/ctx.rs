@@ -12,6 +12,7 @@ use nsh_core::prelude::*;
 
 use crate::constants::{MINI_HEIGHT, MINI_WIDTH, UNDO_SECONDS, WINDOW_HEIGHT, WINDOW_WIDTH};
 use crate::hotkey::{self, HotkeyStatus};
+use crate::i18n::Locale;
 use crate::model::{
     FavoriteTemplate, ReminderItem, remove_favorite_by_name, undo_restore_item, upsert_favorite,
 };
@@ -63,6 +64,7 @@ pub struct AppCtx {
     pub is_mini: Signal<bool>,
     pub due_popup: Signal<DuePopupState>,
     pub theme_mode: Signal<ThemeMode>,
+    pub locale: Signal<Locale>,
     pub hotkey: Signal<String>,
     pub hotkey_enabled: Signal<bool>,
     pub hotkey_status: Signal<HotkeyStatus>,
@@ -109,6 +111,7 @@ impl AppCtx {
             is_mini: signal(state.is_mini),
             due_popup: signal(DuePopupState::Inactive),
             theme_mode: signal(state.theme_mode),
+            locale: signal(state.locale),
             hotkey: signal(hotkey::normalize(&state.hotkey)),
             hotkey_enabled: signal(state.hotkey_enabled),
             hotkey_status: signal(HotkeyStatus::Pending),
@@ -164,6 +167,7 @@ impl AppCtx {
             &self.items.get(),
             &self.favorites.get(),
             self.theme_mode.get(),
+            self.locale.get(),
             self.opacity.get(),
             self.persisted_is_mini(),
             self.is_all_paused.get(),

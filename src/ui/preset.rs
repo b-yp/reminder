@@ -5,10 +5,12 @@ use nsh_core::prelude::*;
 
 use super::focus::focus_ring;
 use super::tokens::{font, motion, radius};
+use crate::i18n::{Locale, favorite_remove_a11y};
 use crate::icons;
 
 /// 常用模板卡片：左侧主体点击回填表单，右侧「×」按钮用于取消常用。
 pub fn favorite_card(
+    locale: Locale,
     name: String,
     badge: String,
     icon_key: String,
@@ -16,7 +18,7 @@ pub fn favorite_card(
     on_remove: impl Fn() + 'static,
 ) -> impl IntoElement {
     let label_for_select = name.clone();
-    let label_for_remove = format!("取消常用 {name}");
+    let label_for_remove = favorite_remove_a11y(locale, &name);
 
     view()
         .w_full()

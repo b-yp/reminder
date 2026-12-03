@@ -5,6 +5,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
+use crate::i18n::strings;
 use crate::icons;
 use crate::theme_mode::{ACCENT_GOLD_STRONG, OVERDUE_FG};
 use crate::ui::tokens::font;
@@ -15,6 +16,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
     let AppCtx {
         items,
         is_all_paused,
+        locale,
         ..
     } = app;
     let on_expand = move || app.enter_full();
@@ -119,7 +121,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                         if let Some((_, it, _)) = active_item_info.get() {
                                             it.name
                                         } else {
-                                            "暂无提醒".to_string()
+                                            strings(locale.get()).mini_empty.to_string()
                                         }
                                     })
                                     .text_size(px(font::BODY))
@@ -153,13 +155,15 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                         .child(
                             view().flex_row().items_center().gap(px(4.0)).child(
                                 text(move || {
+                                    let loc = locale.get();
+                                    let s = strings(loc);
                                     if is_all_paused.get() {
-                                        "已暂停".to_string()
+                                        s.mini_paused.to_string()
                                     } else if let Some((_, it, _)) = active_item_info.get() {
                                         if it.is_expired() {
-                                            "⚠️ 到期打卡!".to_string()
+                                            s.mini_due.to_string()
                                         } else {
-                                            it.format_remaining()
+                                            it.format_remaining_in(loc)
                                         }
                                     } else {
                                         "--:--".to_string()
@@ -193,7 +197,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .child(
                     view()
                         .child(ui::icon_button(
-                            "打卡完成",
+                            move || strings(locale.get()).check_in,
                             ui::IconTone::Quiet,
                             || false,
                             move || active_item_info.get().is_none(),
@@ -206,14 +210,16 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 theme().muted_foreground
                             }),
                         ))
-                        .tooltip(ui::tooltip_bubble("完成当前打卡")),
+                        .tooltip(ui::tooltip_bubble(move || {
+                            strings(locale.get()).mini_check_in
+                        })),
                 )
                 // 展开为大卡片按钮
                 .child(
                     view()
                         .test_id("expand-mini-btn")
                         .child(ui::icon_button(
-                            "展开为卡片",
+                            move || strings(locale.get()).mini_expand,
                             ui::IconTone::Quiet,
                             || false,
                             || false,
@@ -222,7 +228,9 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                 theme().muted_foreground
                             }),
                         ))
-                        .tooltip(ui::tooltip_bubble("展开为完整卡片")),
+                        .tooltip(ui::tooltip_bubble(move || {
+                            strings(locale.get()).mini_expand
+                        })),
                 ),
         )
 }

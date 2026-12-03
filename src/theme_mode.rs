@@ -15,11 +15,12 @@ pub enum ThemeMode {
 
 impl ThemeMode {
     /// 显示文本
-    pub fn label(self) -> &'static str {
+    pub fn label(self, locale: crate::i18n::Locale) -> &'static str {
+        let s = crate::i18n::strings(locale);
         match self {
-            ThemeMode::Dark => "深色模式",
-            ThemeMode::Light => "浅色模式",
-            ThemeMode::System => "跟随系统",
+            ThemeMode::Dark => s.theme_dark,
+            ThemeMode::Light => s.theme_light,
+            ThemeMode::System => s.theme_system,
         }
     }
 
@@ -81,9 +82,12 @@ mod tests {
     #[test]
     fn test_theme_mode_enum() {
         assert_eq!(ThemeMode::default(), ThemeMode::Dark);
-        assert_eq!(ThemeMode::Dark.label(), "深色模式");
-        assert_eq!(ThemeMode::Light.label(), "浅色模式");
-        assert_eq!(ThemeMode::System.label(), "跟随系统");
+        assert_eq!(ThemeMode::Dark.label(crate::i18n::Locale::ZhCn), "深色模式");
+        assert_eq!(ThemeMode::Light.label(crate::i18n::Locale::ZhCn), "浅色模式");
+        assert_eq!(ThemeMode::System.label(crate::i18n::Locale::ZhCn), "跟随系统");
+        assert_eq!(ThemeMode::Dark.label(crate::i18n::Locale::En), "Dark");
+        assert_eq!(ThemeMode::Light.label(crate::i18n::Locale::En), "Light");
+        assert_eq!(ThemeMode::System.label(crate::i18n::Locale::En), "System");
 
         assert_eq!(
             ThemeMode::Dark.to_appearance(),

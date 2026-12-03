@@ -6,6 +6,7 @@ use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
 use crate::hotkey::{self, HotkeyStatus};
+use crate::i18n::strings;
 use crate::icons;
 use crate::theme_mode::{ACCENT_DANGER_FG, ACCENT_GOLD_STRONG};
 use crate::ui;
@@ -18,6 +19,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         hotkey,
         hotkey_enabled,
         hotkey_status,
+        locale,
         ..
     } = app;
     let on_save = move || app.save();
@@ -45,7 +47,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             ACCENT_GOLD_STRONG,
                         ))
                         .child(
-                            text("全局热键")
+                            text(move || strings(locale.get()).hotkey_title)
                                 .text_size(px(font::TITLE))
                                 .text_color(move || theme().foreground),
                         ),
@@ -53,7 +55,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .child(ui::setting_switch(
                     hotkey_enabled,
                     !supported,
-                    "启用全局热键",
+                    move || strings(locale.get()).hotkey_enable_a11y,
                     move |next| {
                         hotkey_enabled.set(next);
                         on_save();
@@ -104,7 +106,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                         HotkeyStatus::Taken => ui::BadgeTone::Danger,
                         _ => ui::BadgeTone::Muted,
                     },
-                    move || hotkey_status.get().label(),
+                    move || hotkey_status.get().label(locale.get()),
                 )),
         )
         // 说明行：状态解释 + 「换一组」
@@ -115,7 +117,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .justify_between()
                 .gap(px(6.0))
                 .child(
-                    text(move || hotkey_status.get().hint())
+                    text(move || hotkey_status.get().hint(locale.get()))
                         .text_size(px(font::CAPTION))
                         .text_color(move || {
                             if hotkey_status.get().is_error() {
@@ -128,11 +130,15 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                 .child(when(
                     move || supported && hotkey_enabled.get(),
                     move || {
-                        ui::text_button("换一组", false, move || {
-                            let next = hotkey::next_preset(&hotkey.get());
-                            hotkey.set(next.to_string());
-                            on_save();
-                        })
+                        ui::text_button(
+                            move || strings(locale.get()).hotkey_switch,
+                            false,
+                            move || {
+                                let next = hotkey::next_preset(&hotkey.get());
+                                hotkey.set(next.to_string());
+                                on_save();
+                            },
+                        )
                     },
                 )),
         )

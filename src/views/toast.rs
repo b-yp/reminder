@@ -9,6 +9,7 @@ use nsh_core::time::now;
 
 use crate::app::{AppCtx, toast_motion};
 use crate::constants::UNDO_SECONDS;
+use crate::i18n::{strings, toast_deleted, toast_deleted_a11y};
 use crate::icons;
 use crate::theme_mode::ACCENT_GOLD;
 use crate::ui;
@@ -24,6 +25,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
         toast_entries,
         toast_stack_state,
         toast_manager,
+        locale,
         ..
     } = app;
 
@@ -100,8 +102,9 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                             })
                         };
 
+                        let name_for_text = name.clone();
                         toast()
-                            .accessibility_label(format!("已删除「{name}」，可撤销"))
+                            .accessibility_label(toast_deleted_a11y(locale.get_untracked(), &name))
                             .transition_status(move || entry.get().2)
                             .swipe_direction(Some(SwipeDirection::Right))
                             .on_dismiss_request(move || app.dismiss_toast(id))
@@ -144,10 +147,15 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                                         move || theme().muted_foreground,
                                                     ))
                                                     .child(
-                                                        text(format!("已删除「{name}」"))
-                                                            .text_size(px(font::BODY))
-                                                            .text_color(move || theme().popover_foreground)
-                                                            .truncate(),
+                                                        text(move || {
+                                                            toast_deleted(
+                                                                locale.get(),
+                                                                &name_for_text,
+                                                            )
+                                                        })
+                                                        .text_size(px(font::BODY))
+                                                        .text_color(move || theme().popover_foreground)
+                                                        .truncate(),
                                                     ),
                                             )
                                             // 右侧：撤销按钮 + 倒计时数字
@@ -156,7 +164,10 @@ pub fn render(app: AppCtx) -> impl IntoElement {
                                                     .flex_row()
                                                     .items_center()
                                                     .gap(px(6.0))
-                                                    .child(ui::undo_button("撤销", move || app.undo(id)))
+                                                    .child(ui::undo_button(
+                                                        move || strings(locale.get()).undo,
+                                                        move || app.undo(id),
+                                                    ))
                                                     .child(
                                                         text(move || format!("{}s", remaining_secs.get()))
                                                             .text_size(px(font::CAPTION))

@@ -79,12 +79,13 @@ pub enum AutostartState {
 
 impl AutostartState {
     /// 状态徽章文字
-    pub fn label(self) -> &'static str {
+    pub fn label(self, locale: crate::i18n::Locale) -> &'static str {
+        let s = crate::i18n::strings(locale);
         match self {
-            AutostartState::Enabled => "已开启",
-            AutostartState::Disabled => "已关闭",
-            AutostartState::Unsupported => "不可用",
-            AutostartState::Failed => "设置失败",
+            AutostartState::Enabled => s.autostart_enabled,
+            AutostartState::Disabled => s.autostart_disabled,
+            AutostartState::Unsupported => s.autostart_unsupported,
+            AutostartState::Failed => s.autostart_failed,
         }
     }
 
@@ -108,14 +109,15 @@ pub fn state(supported: bool, enabled: bool, error: Option<&str>) -> AutostartSt
 }
 
 /// 设置项下方的说明文字
-pub fn hint(state: AutostartState, error: Option<&str>) -> String {
+pub fn hint(state: AutostartState, error: Option<&str>, locale: crate::i18n::Locale) -> String {
+    let s = crate::i18n::strings(locale);
     match state {
-        AutostartState::Unsupported => unsupported_message(),
+        AutostartState::Unsupported => s.autostart_hint_unsupported.to_string(),
         AutostartState::Failed => error
-            .unwrap_or("系统拒绝了这次修改，请稍后重试")
+            .unwrap_or(s.autostart_hint_failed_default)
             .to_string(),
-        AutostartState::Enabled => "登录系统后自动启动，无需手动打开".to_string(),
-        AutostartState::Disabled => "登录系统后自动运行挂件，重启不漏提醒".to_string(),
+        AutostartState::Enabled => s.autostart_hint_enabled.to_string(),
+        AutostartState::Disabled => s.autostart_hint_disabled.to_string(),
     }
 }
 
@@ -548,35 +550,48 @@ mod tests {
         assert_eq!(state(false, false, None), AutostartState::Unsupported);
         // 不支持时即使系统里恰好有登记，也仍然显示「不可用」
         assert_eq!(state(false, true, None), AutostartState::Unsupported);
-        assert_eq!(AutostartState::Unsupported.label(), "不可用");
         assert_eq!(
-            hint(AutostartState::Unsupported, None),
+            AutostartState::Unsupported.label(crate::i18n::Locale::ZhCn),
+            "不可用"
+        );
+        assert_eq!(
+            AutostartState::Unsupported.label(crate::i18n::Locale::En),
+            "N/A"
+        );
+        assert_eq!(
+            hint(AutostartState::Unsupported, None, crate::i18n::Locale::ZhCn),
             unsupported_message()
         );
     }
 
     #[test]
     fn states_follow_enabled_and_failure() {
+        let zh = crate::i18n::Locale::ZhCn;
+        let en = crate::i18n::Locale::En;
         assert_eq!(state(true, true, None), AutostartState::Enabled);
         assert_eq!(state(true, false, None), AutostartState::Disabled);
         assert_eq!(state(true, false, Some("拒绝访问")), AutostartState::Failed);
 
-        assert_eq!(AutostartState::Enabled.label(), "已开启");
-        assert_eq!(AutostartState::Disabled.label(), "已关闭");
-        assert_eq!(AutostartState::Failed.label(), "设置失败");
+        assert_eq!(AutostartState::Enabled.label(zh), "已开启");
+        assert_eq!(AutostartState::Disabled.label(zh), "已关闭");
+        assert_eq!(AutostartState::Failed.label(zh), "设置失败");
+        assert_eq!(AutostartState::Enabled.label(en), "On");
+        assert_eq!(AutostartState::Disabled.label(en), "Off");
+        assert_eq!(AutostartState::Failed.label(en), "Failed");
         assert!(!AutostartState::Disabled.is_error());
         assert!(AutostartState::Failed.is_error());
 
         assert_eq!(
-            hint(AutostartState::Enabled, None),
+            hint(AutostartState::Enabled, None, zh),
             "登录系统后自动启动，无需手动打开"
         );
         assert_eq!(
-            hint(AutostartState::Failed, Some("写入开机自启失败：拒绝访问")),
+            hint(AutostartState::Failed, Some("写入开机自启失败：拒绝访问"), zh),
             "写入开机自启失败：拒绝访问"
         );
         // 失败但没有具体原因时也不能是空文字
-        assert!(!hint(AutostartState::Failed, None).is_empty());
+        assert!(!hint(AutostartState::Failed, None, zh).is_empty());
+        assert!(!hint(AutostartState::Failed, None, en).is_empty());
     }
 
     #[cfg(any(target_os = "windows", test))]

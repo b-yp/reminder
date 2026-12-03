@@ -7,6 +7,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
+use crate::i18n::{Locale, strings};
 use crate::icons;
 use crate::model::FavoriteTemplate;
 use crate::ui;
@@ -18,7 +19,11 @@ pub(crate) fn render(
     on_select: impl Fn(FavoriteTemplate) + Copy + 'static,
     on_go_add: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
-    let AppCtx { favorites, .. } = app;
+    let AppCtx {
+        favorites,
+        locale,
+        ..
+    } = app;
 
     view()
         .w_full()
@@ -32,7 +37,7 @@ pub(crate) fn render(
         .child(
             when(
                 move || favorites.with(|list| list.is_empty()),
-                move || render_empty(on_go_add),
+                move || render_empty(locale, on_go_add),
             )
             .otherwise(move || {
                 view()
@@ -46,12 +51,12 @@ pub(crate) fn render(
                             .items_center()
                             .justify_between()
                             .child(
-                                text("常用模板")
+                                text(move || strings(locale.get()).favorites_title)
                                     .text_size(px(font::LABEL))
                                     .text_color(move || theme().muted_foreground),
                             )
                             .child(
-                                text("点击填入表单")
+                                text(move || strings(locale.get()).favorites_hint)
                                     .text_size(px(font::CAPTION))
                                     .text_color(move || theme().muted_foreground),
                             ),
@@ -71,6 +76,7 @@ pub(crate) fn render(
                                     let icon = fav.icon.clone();
                                     let name = fav.name.clone();
                                     ui::favorite_card(
+                                        locale.get_untracked(),
                                         name,
                                         badge,
                                         icon,
@@ -85,7 +91,7 @@ pub(crate) fn render(
 }
 
 /// 暂无常用模板时的空状态引导
-fn render_empty(on_go_add: impl Fn() + Copy + 'static) -> impl IntoElement {
+fn render_empty(locale: Signal<Locale>, on_go_add: impl Fn() + Copy + 'static) -> impl IntoElement {
     view()
         .w_full()
         .py(px(18.0))
@@ -107,17 +113,17 @@ fn render_empty(on_go_add: impl Fn() + Copy + 'static) -> impl IntoElement {
                 })),
         )
         .child(
-            text("暂无常用提醒")
+            text(move || strings(locale.get()).favorites_empty_title)
                 .text_size(px(font::BODY))
                 .text_color(move || theme().foreground),
         )
         .child(
-            text("可在「新增提醒」时开启保存，或在列表「⋯」菜单中收藏")
+            text(move || strings(locale.get()).favorites_empty_subtitle)
                 .text_size(px(font::CAPTION))
                 .text_color(move || theme().muted_foreground),
         )
         .child(view().pt(px(2.0)).child(ui::text_button(
-            "去新增提醒",
+            move || strings(locale.get()).favorites_empty_cta,
             false,
             on_go_add,
         )))

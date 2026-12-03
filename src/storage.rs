@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use nsh_core::desktop::WindowPlacement;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{Locale, strings};
 use crate::model::{init_next_id, FavoriteTemplate, ReminderItem};
 use crate::theme_mode::ThemeMode;
 use crate::APP_ID;
@@ -37,6 +38,8 @@ pub struct AppState {
     pub favorites: Vec<FavoriteTemplate>,
     #[serde(default = "default_theme_mode")]
     pub theme_mode: ThemeMode,
+    #[serde(default)]
+    pub locale: Locale,
     #[serde(default = "default_opacity")]
     pub opacity: f32,
     #[serde(default)]
@@ -60,14 +63,17 @@ pub struct AppState {
 
 impl Default for AppState {
     fn default() -> Self {
+        let locale = Locale::default();
+        let s = strings(locale);
         Self {
             items: vec![
-                ReminderItem::new("喝水", "droplet", 30 * 60),
-                ReminderItem::new("起身活动", "walk", 45 * 60),
-                ReminderItem::new("带薪拉屎", "toilet", 90 * 60),
+                ReminderItem::new(s.default_water, "droplet", 30 * 60),
+                ReminderItem::new(s.default_stretch, "walk", 45 * 60),
+                ReminderItem::new(s.default_restroom, "toilet", 90 * 60),
             ],
             favorites: Vec::new(),
             theme_mode: ThemeMode::Dark,
+            locale,
             opacity: 1.0,
             is_mini: false,
             is_all_paused: false,
@@ -222,10 +228,12 @@ pub fn save_state_to_path(state: &mut AppState, path: &std::path::Path) -> Resul
 }
 
 /// 全局快捷持久化：接收各状态快照（含窗口摆放）并落盘
+#[allow(clippy::too_many_arguments)]
 pub fn persist_current(
     items: &[ReminderItem],
     favorites: &[FavoriteTemplate],
     theme_mode: ThemeMode,
+    locale: Locale,
     opacity: f32,
     is_mini: bool,
     is_all_paused: bool,
@@ -237,6 +245,7 @@ pub fn persist_current(
         items: items.to_vec(),
         favorites: favorites.to_vec(),
         theme_mode,
+        locale,
         opacity,
         is_mini,
         is_all_paused,
@@ -340,6 +349,7 @@ mod tests {
                 schedule: crate::model::Schedule::Interval,
             }],
             theme_mode: ThemeMode::Light,
+            locale: Locale::En,
             opacity: 0.85,
             is_mini: true,
             is_all_paused: true,

@@ -53,13 +53,13 @@ where
 
 /// 小号文字胶囊：快捷填入、常用时刻、提醒方式。
 pub fn choice_chip(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     pressed: impl Fn() -> bool + Copy + 'static,
     on_change: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
     toggle()
         .pressed(pressed)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .on_change(move |next: &bool| on_change(*next))
         .flex_row()
         .items_center()
@@ -107,14 +107,14 @@ pub fn choice_chip(
 
 /// 外观主题的三选一：等分、24 高、图标 + 文字。
 pub fn segment_toggle(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     icon_markup: &'static str,
     pressed: impl Fn() -> bool + Copy + 'static,
     on_change: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
     toggle()
         .pressed(pressed)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .on_change(move |next: &bool| on_change(*next))
         .flex_1()
         .h(px(size::CONTROL_MD))
@@ -171,13 +171,13 @@ pub fn segment_toggle(
 /// 图标主题选择：24×24 的图标块，选中时用该图标自己的高光色。
 pub fn icon_choice(
     icon_key: &'static str,
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     pressed: impl Fn() -> bool + Copy + 'static,
     on_change: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
     toggle()
         .pressed(pressed)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .on_change(move |next: &bool| on_change(*next))
         .w(px(size::CONTROL_MD))
         .h(px(size::CONTROL_MD))

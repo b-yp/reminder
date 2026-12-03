@@ -15,9 +15,9 @@ use crate::theme_mode::FIELD_BORDER;
 /// 单行输入框。`label` 是读屏用的名字（可见标签由页面自己排在旁边），
 /// `test_id` 落在输入框自身，测试可以直接读它的值。
 pub fn text_field(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     test_id: &'static str,
-    placeholder: &'static str,
+    placeholder: impl Fn() -> &'static str + Copy + 'static,
     value: impl Fn() -> String + 'static,
     on_change: impl Fn(&str) + 'static,
 ) -> impl IntoElement {

@@ -6,6 +6,7 @@ use nsh_core::element::AdaptiveColor;
 use nsh_core::prelude::*;
 
 use crate::app::AppCtx;
+use crate::i18n::{Locale, strings};
 use crate::icons;
 use crate::localtime;
 use crate::model::ReminderItem;
@@ -15,10 +16,10 @@ use crate::ui::tokens::{font, radius, space};
 
 /// 核心列表：当列表为空时展示精致的空状态引导；有任务时基于 each 原语基于 key 响应式高效追踪每个 item 的变化
 pub fn render(app: AppCtx) -> impl IntoElement {
-    let AppCtx { items, .. } = app;
+    let AppCtx { items, locale, .. } = app;
     when(
         move || items.with(|list| list.is_empty()),
-        move || render_empty_state(move || app.open_add()),
+        move || render_empty_state(locale, move || app.open_add()),
     )
     .otherwise(move || {
         view()
@@ -35,7 +36,7 @@ pub fn render(app: AppCtx) -> impl IntoElement {
 }
 
 /// 列表为空时的空状态展示：轻量金黄微标、友好文案与直达预设的快捷按钮（防信息断崖）
-fn render_empty_state(on_add: impl Fn() + Copy + 'static) -> impl IntoElement {
+fn render_empty_state(locale: Signal<Locale>, on_add: impl Fn() + Copy + 'static) -> impl IntoElement {
     view()
         .window_drag(true)
         .w_full()
@@ -61,18 +62,18 @@ fn render_empty_state(on_add: impl Fn() + Copy + 'static) -> impl IntoElement {
                 .items_center()
                 .gap(px(2.0))
                 .child(
-                    text("暂无进行中的提醒")
+                    text(move || strings(locale.get()).empty_title)
                         .text_size(px(font::TITLE))
                         .text_color(move || theme().foreground),
                 )
                 .child(
-                    text("添加喝水、久坐活动等习惯开始提醒")
+                    text(move || strings(locale.get()).empty_subtitle)
                         .text_size(px(font::LABEL))
                         .text_color(move || theme().muted_foreground),
                 ),
         )
         .child(view().pt(px(4.0)).window_drag(false).child(ui::text_button(
-            "新增提醒",
+            move || strings(locale.get()).empty_cta,
             true,
             on_add,
         )))
@@ -80,7 +81,7 @@ fn render_empty_state(on_add: impl Fn() + Copy + 'static) -> impl IntoElement {
 
 /// 单个提醒行：左侧发光进度图标 + 中间名称倒计时 + 完成次数 + 右侧 [✓] [+5] [🗑]
 fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl IntoElement {
-    let AppCtx { items, .. } = app;
+    let AppCtx { items, locale, .. } = app;
     let on_save = move || app.save();
     let on_delete = move |id| app.delete(id);
     let item_id = item_sig.get_untracked().id;
@@ -169,8 +170,8 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                                 .gap(px(5.0))
                                 .child(view().flex_shrink_0().window_drag(false).child(
                                     ui::micro_button(
-                                        move || item_sig.get().format_badge(),
-                                        "切换提醒周期",
+                                        move || item_sig.get().format_badge_in(locale.get()),
+                                        move || strings(locale.get()).cycle_interval_a11y,
                                         move || {
                                             let mut changed = false;
                                             items.update(|list| {
@@ -202,12 +203,17 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                                     ),
                                 ))
                                 .child(when(
-                                    move || item_sig.get().today_label(&localtime::now()).is_some(),
+                                    move || {
+                                        item_sig
+                                            .get()
+                                            .today_label_in(&localtime::now(), locale.get())
+                                            .is_some()
+                                    },
                                     move || {
                                         text(move || {
                                             item_sig
                                                 .get()
-                                                .today_label(&localtime::now())
+                                                .today_label_in(&localtime::now(), locale.get())
                                                 .map(|label| format!("· {label}"))
                                                 .unwrap_or_default()
                                         })
@@ -243,7 +249,7 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                             move || icons::icon_svg(icons::ICON_ALERT, 11.5, OVERDUE_FG),
                         ))
                         .child(
-                            text(move || item_sig.get().format_remaining_compact())
+                            text(move || item_sig.get().format_remaining_compact_in(locale.get()))
                                 .text_size(px(font::BODY))
                                 .tabular_nums()
                                 .text_color(move || {
@@ -262,7 +268,7 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                         .test_id("row-check")
                         .bind_motion(&check_pop)
                         .child(ui::action_button(
-                            "打卡完成",
+                            move || strings(locale.get()).check_in,
                             ui::tokens::size::CONTROL_MD,
                             move || {
                                 if item_sig.get().is_expired() {
@@ -290,10 +296,11 @@ fn render_item_row(item_sig: ReadSignal<ReminderItem>, app: AppCtx) -> impl Into
                                 }
                             }),
                         ))
-                        .tooltip(ui::tooltip_bubble("完成打卡")),
+                        .tooltip(ui::tooltip_bubble(move || strings(locale.get()).check_in)),
                 )
                 // 延后、设为/取消常用与删除收进「⋯」菜单：删除触发底部撤销 Toast
                 .child(view().test_id("row-more").child(ui::row_menu(
+                    locale,
                     move || item_sig.get().is_done_today(&localtime::now()),
                     move || app.is_favorite(&item_sig.get().name),
                     move || {

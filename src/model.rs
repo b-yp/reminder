@@ -197,11 +197,17 @@ impl ReminderItem {
     /// - 间隔循环：仅在今日打卡 `>= 1` 次时返回 `Some("今日 N 次")`，0 次时返回 `None`。
     /// - 每天定点：仅在今日实际完成打卡时返回 `Some("已完成")`，未打卡时返回 `None`。
     pub fn today_label(&self, now: &LocalNow) -> Option<String> {
+        self.today_label_in(now, crate::i18n::Locale::ZhCn)
+    }
+
+    /// 列表右侧的当天统计文本（按指定语言格式化）
+    pub fn today_label_in(&self, now: &LocalNow, locale: crate::i18n::Locale) -> Option<String> {
         let count = self.today_completed(now);
         if self.is_daily() {
-            (count > 0 && self.is_done_today(now)).then(|| "已完成".to_string())
+            (count > 0 && self.is_done_today(now))
+                .then(|| crate::i18n::strings(locale).done_today.to_string())
         } else {
-            (count > 0).then(|| format!("今日 {count} 次"))
+            (count > 0).then(|| crate::i18n::today_count_label(locale, count))
         }
     }
 
@@ -485,11 +491,15 @@ impl ReminderItem {
 
     /// 格式化当前剩余时间或超时时间（纯文本，绝无 Emoji，符合专业高质感设计目标）
     pub fn format_remaining(&self) -> String {
+        self.format_remaining_in(crate::i18n::Locale::ZhCn)
+    }
+
+    pub fn format_remaining_in(&self, locale: crate::i18n::Locale) -> String {
         if self.remaining_secs == 0 {
             if self.overdue_secs == 0 {
-                "到时间啦!".to_string()
+                crate::i18n::strings(locale).times_up.to_string()
             } else {
-                format!("超时 {}", format_clock(self.overdue_secs))
+                crate::i18n::overdue_label(locale, &format_clock(self.overdue_secs))
             }
         } else {
             format_clock(self.remaining_secs)
@@ -498,9 +508,13 @@ impl ReminderItem {
 
     /// 紧凑版剩余/超时时间（主列表右侧列使用，配合警告图标省去「超时」前缀）
     pub fn format_remaining_compact(&self) -> String {
+        self.format_remaining_compact_in(crate::i18n::Locale::ZhCn)
+    }
+
+    pub fn format_remaining_compact_in(&self, locale: crate::i18n::Locale) -> String {
         if self.remaining_secs == 0 {
             if self.overdue_secs == 0 {
-                "到时间啦!".to_string()
+                crate::i18n::strings(locale).times_up.to_string()
             } else {
                 format_clock(self.overdue_secs)
             }
@@ -536,8 +550,12 @@ impl ReminderItem {
 
     /// 列表里的计时方式徽章："30m" / "每天 12:00"
     pub fn format_badge(&self) -> String {
+        self.format_badge_in(crate::i18n::Locale::ZhCn)
+    }
+
+    pub fn format_badge_in(&self, locale: crate::i18n::Locale) -> String {
         match self.daily_time() {
-            Some((hour, minute)) => format!("每天 {hour:02}:{minute:02}"),
+            Some((hour, minute)) => crate::i18n::daily_badge(locale, hour, minute),
             None => self.format_interval(),
         }
     }

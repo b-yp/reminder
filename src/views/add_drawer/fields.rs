@@ -6,6 +6,7 @@ use nsh_base::{TimeOfDay, theme, time_field};
 use nsh_core::prelude::*;
 
 use crate::constants::{MINUTE_CHIPS, TIME_CHIPS};
+use crate::i18n::{Locale, strings};
 use crate::theme_mode::{ACCENT_GOLD, ACCENT_GOLD_STRONG, FIELD_BORDER};
 use crate::ui;
 use crate::ui::tokens::{font, radius, size};
@@ -14,7 +15,7 @@ use crate::ui::tokens::{font, radius, size};
 pub(super) fn schedule_mode_button(
     mode: Signal<bool>,
     daily: bool,
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     test_id: &'static str,
 ) -> impl IntoElement {
     // 二选一的选择项，底座是 nsh/base 的 toggle：方向键在组内移动、Space 切换
@@ -32,6 +33,7 @@ pub(super) fn schedule_mode_button(
 /// 循环周期配置：一个 NumberInput（底座 nsh/base 的 number_input，自带
 /// 上下键步进、按住连发、min/max 钳制、spinbutton 角色）+ 快捷填入胶囊。
 pub(super) fn render_interval_fields(
+    locale: Signal<Locale>,
     custom_mins_str: Signal<String>,
     error_tip: Signal<Option<String>>,
 ) -> impl IntoElement {
@@ -44,7 +46,7 @@ pub(super) fn render_interval_fields(
                 .items_center()
                 .justify_between()
                 .child(
-                    text("循环周期")
+                    text(move || strings(locale.get()).field_interval)
                         .text_size(px(font::LABEL))
                         .text_color(move || theme().muted_foreground),
                 )
@@ -55,16 +57,20 @@ pub(super) fn render_interval_fields(
                             .flex_row()
                             .items_center()
                             .gap(px(3.0))
-                            .child(ui::step_button("减少 1 分钟", "-", move || {
-                                let cur = custom_mins_str.get().parse::<u32>().unwrap_or(30);
-                                custom_mins_str.set(cur.saturating_sub(1).max(1).to_string());
-                                error_tip.set(None);
-                            }))
+                            .child(ui::step_button(
+                                move || strings(locale.get()).dec_1m,
+                                "-",
+                                move || {
+                                    let cur = custom_mins_str.get().parse::<u32>().unwrap_or(30);
+                                    custom_mins_str.set(cur.saturating_sub(1).max(1).to_string());
+                                    error_tip.set(None);
+                                },
+                            ))
                             .child(
                                 view().w(px(48.0)).child(ui::text_field(
-                                    "循环周期分钟数",
+                                    move || strings(locale.get()).field_interval_a11y,
                                     "custom-mins-input",
-                                    "30",
+                                    || "30",
                                     move || custom_mins_str.get(),
                                     move |text: &str| {
                                         let digits: String = text
@@ -77,11 +83,15 @@ pub(super) fn render_interval_fields(
                                     },
                                 )),
                             )
-                            .child(ui::step_button("增加 1 分钟", "+", move || {
-                                let cur = custom_mins_str.get().parse::<u32>().unwrap_or(30);
-                                custom_mins_str.set((cur + 1).min(1440).to_string());
-                                error_tip.set(None);
-                            })),
+                            .child(ui::step_button(
+                                move || strings(locale.get()).inc_1m,
+                                "+",
+                                move || {
+                                    let cur = custom_mins_str.get().parse::<u32>().unwrap_or(30);
+                                    custom_mins_str.set((cur + 1).min(1440).to_string());
+                                    error_tip.set(None);
+                                },
+                            )),
                     ),
                 ),
         )
@@ -92,14 +102,14 @@ pub(super) fn render_interval_fields(
                 .flex_col()
                 .gap(px(3.0))
                 .child(
-                    text("快捷填入")
+                    text(move || strings(locale.get()).quick_presets)
                         .text_size(px(font::CAPTION))
                         .text_color(move || theme().muted_foreground),
                 )
                 .child(ui::choice_group_wrap(MINUTE_CHIPS.iter().map(
                     |&(label, mins)| {
                         ui::choice_chip(
-                            label,
+                            move || label,
                             move || custom_mins_str.get() == mins.to_string(),
                             move |next: bool| {
                                 if next {
@@ -116,6 +126,7 @@ pub(super) fn render_interval_fields(
 /// 定点时刻配置：一个 TimeField（底座 nsh/base 的 time_field，分段编辑、
 /// 上下键步进、读屏按时间段朗读）+ 常用时刻胶囊。
 pub(super) fn render_daily_fields(
+    locale: Signal<Locale>,
     custom_hour_str: Signal<String>,
     custom_minute_str: Signal<String>,
     error_tip: Signal<Option<String>>,
@@ -129,7 +140,7 @@ pub(super) fn render_daily_fields(
                 .items_center()
                 .justify_between()
                 .child(
-                    text("每天提醒时间")
+                    text(move || strings(locale.get()).field_daily_time)
                         .text_size(px(font::LABEL))
                         .text_color(move || theme().muted_foreground),
                 )
@@ -139,7 +150,7 @@ pub(super) fn render_daily_fields(
                             .value(move || {
                                 time_of_day(&custom_hour_str.get(), &custom_minute_str.get())
                             })
-                            .accessibility_label("每天提醒时间")
+                            .accessibility_label(strings(locale.get_untracked()).field_daily_time)
                             .on_change(move |value: &TimeOfDay| {
                                 custom_hour_str.set(format!("{:02}", value.0.hour()));
                                 custom_minute_str.set(format!("{:02}", value.0.minute()));
@@ -176,14 +187,14 @@ pub(super) fn render_daily_fields(
                 .flex_col()
                 .gap(px(3.0))
                 .child(
-                    text("常用时刻")
+                    text(move || strings(locale.get()).common_times)
                         .text_size(px(font::CAPTION))
                         .text_color(move || theme().muted_foreground),
                 )
                 .child(ui::choice_group_wrap(TIME_CHIPS.iter().map(
                     |&(label, hour, minute)| {
                         ui::choice_chip(
-                            label,
+                            move || label,
                             move || {
                                 custom_hour_str.get() == format!("{hour:02}")
                                     && custom_minute_str.get() == format!("{minute:02}")
@@ -219,13 +230,14 @@ mod tests {
 
     #[component]
     fn DailyFieldsHost() -> impl IntoElement {
+        let locale = signal(Locale::ZhCn);
         let hour = signal("12".to_string());
         let minute = signal("00".to_string());
         let error = signal(None);
         view()
             .w(px(320.0))
             .p(px(12.0))
-            .child(render_daily_fields(hour, minute, error))
+            .child(render_daily_fields(locale, hour, minute, error))
             .child(text(move || format!("STATE:{}:{}", hour.get(), minute.get())))
     }
 

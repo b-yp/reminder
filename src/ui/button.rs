@@ -30,7 +30,7 @@ pub enum IconTone {
 /// `tone` 决定静默还是实底。`disabled` 表达该动作当前是否不可用，
 /// 禁用时呈现透明度淡化并阻止触发。
 pub fn icon_button(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     tone: IconTone,
     selected: impl Fn() -> bool + Copy + 'static,
     disabled: impl Fn() -> bool + Copy + 'static,
@@ -40,7 +40,7 @@ pub fn icon_button(
     let solid = tone == IconTone::Quiet;
     button()
         .role(AccessibilityRole::Button)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .selected(selected)
         .disabled(disabled)
         .w(px(size::CONTROL_MD))
@@ -82,7 +82,7 @@ pub fn icon_button(
 /// 提醒行里的动作按钮：28×24（打卡、延期）或 22×24（删除）。
 /// `tone` 是响应式的：同一颗按钮会随行状态（逾期 / 常态）换语气。
 pub fn action_button(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     width: f32,
     tone: impl Fn() -> ActionTone + Copy + 'static,
     disabled: impl Fn() -> bool + Copy + 'static,
@@ -91,7 +91,7 @@ pub fn action_button(
 ) -> impl IntoElement {
     button()
         .role(AccessibilityRole::Button)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .disabled(disabled)
         .w(px(width))
         .h(px(size::CONTROL_MD))
@@ -123,21 +123,8 @@ pub fn action_button(
 }
 
 /// 通用气泡提示：用于挂在控件的 `.tooltip(...)` 上
-pub fn tooltip_bubble(label: &'static str) -> AnyElement {
-    view()
-        .px(px(8.0))
-        .py(px(4.0))
-        .rounded(px(radius::LG))
-        .bg(move || theme().popover)
-        .border_1()
-        .border_color(move || theme().border)
-        .shadow_sm()
-        .child(
-            text(label)
-                .text_size(px(font::BODY))
-                .text_color(move || theme().popover_foreground),
-        )
-        .into_element()
+pub fn tooltip_bubble(label: impl Fn() -> &'static str + 'static) -> AnyElement {
+    dynamic_tooltip_bubble(label)
 }
 
 /// 响应式动态气泡提示
@@ -160,12 +147,12 @@ pub fn dynamic_tooltip_bubble(label: impl Fn() -> &'static str + 'static) -> Any
 /// 行内小胶囊按钮：提醒行里的周期徽标（点一下轮换间隔）。
 pub fn micro_button(
     label: impl Fn() -> String + Copy + 'static,
-    accessibility_label: &'static str,
+    accessibility_label: impl Fn() -> &'static str + Copy + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
         .role(AccessibilityRole::Button)
-        .accessibility_label(accessibility_label)
+        .accessibility_label(accessibility_label())
         .px(px(4.0))
         .py(px(0.5))
         .rounded(px(radius::SM))
@@ -190,13 +177,13 @@ pub fn micro_button(
 }
 /// 数字微调按钮：24×24 的「−」「+」，和它两侧的输入框同高。
 pub fn step_button(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     sign: &'static str,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
         .role(AccessibilityRole::Button)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .w(px(size::CONTROL_MD))
         .h(px(size::CONTROL_MD))
         .rounded(px(radius::LG))
@@ -221,13 +208,13 @@ pub fn step_button(
 }
 /// 文字按钮：抽屉底部与二级动作用。「主」只用于这一屏唯一的提交动作。
 pub fn text_button(
-    label: &'static str,
+    label: impl Fn() -> &'static str + Copy + 'static,
     primary: bool,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
         .role(AccessibilityRole::Button)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .h(px(size::CONTROL_SM))
         .rounded(px(radius::MD))
         .flex_row()
@@ -267,10 +254,13 @@ pub fn text_button(
 }
 
 /// 撤销条里的「撤销」：20 高的小号金黄实心按钮。
-pub fn undo_button(label: &'static str, on_press: impl Fn() + 'static) -> impl IntoElement {
+pub fn undo_button(
+    label: impl Fn() -> &'static str + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
     button()
         .role(AccessibilityRole::Button)
-        .accessibility_label(label)
+        .accessibility_label(label())
         .h(px(size::CONTROL_SM))
         .px(px(8.0))
         .rounded(px(radius::MD))

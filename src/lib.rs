@@ -12,6 +12,7 @@ mod app;
 pub mod autostart;
 mod constants;
 pub mod hotkey;
+pub mod i18n;
 pub mod icons;
 pub mod identity;
 pub mod localtime;
